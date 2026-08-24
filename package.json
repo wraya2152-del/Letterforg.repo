@@ -8,7 +8,9 @@
     "build": "vite build",
     "lint": "oxlint",
     "preview": "vite preview",
-    "test:detect": "node scripts/test-detect.mjs"
+    "test:detect": "node scripts/test-detect.mjs",
+    "test:generate": "node scripts/test-generate.mjs",
+    "test:letterhead": "node scripts/test-letterhead.mjs"
   },
   "dependencies": {
     "jszip": "^3.10.1",

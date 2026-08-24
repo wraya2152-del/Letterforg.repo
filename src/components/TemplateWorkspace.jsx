@@ -1,11 +1,17 @@
 import { useState, useCallback } from "react";
-import { UploadCloud, ArrowLeft, Check } from "lucide-react";
-import { parseDocx, detectFields, detectAddressBlock } from "../lib/docxEngine";
-import { saveDocxBlob, uid } from "../lib/storage";
+import { UploadCloud, ArrowLeft, Check, FileImage } from "lucide-react";
+import {
+  parseDocx,
+  detectFields,
+  detectAddressBlock,
+  applyLetterhead,
+  generateDocx,
+} from "../lib/docxEngine";
+import { saveDocxBlob, loadLetterheadRecord, uid } from "../lib/storage";
 import DocPreview from "./DocPreview";
 import FieldPanel from "./FieldPanel";
 
-export default function TemplateWorkspace({ onSaved, onCancel }) {
+export default function TemplateWorkspace({ onSaved, onCancel, letterheads = [] }) {
   const [fileName, setFileName] = useState(null);
   const [arrayBuffer, setArrayBuffer] = useState(null);
   const [model, setModel] = useState(null); // { paragraphs }
@@ -14,6 +20,8 @@ export default function TemplateWorkspace({ onSaved, onCancel }) {
   const [templateName, setTemplateName] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
+  const [swappingLetterhead, setSwappingLetterhead] = useState(false);
+  const [appliedLetterheadName, setAppliedLetterheadName] = useState(null);
 
   const handleFile = useCallback(async (file) => {
     setError(null);
@@ -35,6 +43,32 @@ export default function TemplateWorkspace({ onSaved, onCancel }) {
       setLoading(false);
     }
   }, []);
+
+  async function handleSwapLetterhead(letterheadId) {
+    if (!letterheadId) return;
+    setError(null);
+    setSwappingLetterhead(true);
+    try {
+      const record = await loadLetterheadRecord(letterheadId);
+      if (!record) throw new Error("That letterhead is missing from storage.");
+      const swapped = await applyLetterhead(model, record);
+      // Re-serialize now so the stored template bytes reflect the swap —
+      // otherwise saving would keep the original, unswapped letterhead.
+      const blob = await generateDocx(swapped, []);
+      const newBuf = await blob.arrayBuffer();
+      const reparsed = await parseDocx(newBuf);
+
+      setModel(reparsed);
+      setArrayBuffer(newBuf);
+      setFields(detectFields(reparsed.paragraphs));
+      setAddressBlock(detectAddressBlock(reparsed.paragraphs));
+      setAppliedLetterheadName(letterheads.find((l) => l.id === letterheadId)?.name || "Custom");
+    } catch (e) {
+      setError(e.message || "Couldn't apply that letterhead.");
+    } finally {
+      setSwappingLetterhead(false);
+    }
+  }
 
   function toggleRun(pIndex, rIndex, text) {
     const existing = fields.find((f) => f.pIndex === pIndex && f.rIndex === rIndex);
@@ -131,6 +165,30 @@ export default function TemplateWorkspace({ onSaved, onCancel }) {
         </button>
       </div>
       {error && <p className="text-sm text-red-600 mb-3">{error}</p>}
+
+      {letterheads.length > 0 && (
+        <div className="flex items-center gap-2 mb-4 bg-white border border-line rounded-lg px-3 py-2">
+          <FileImage size={14} className="text-muted shrink-0" />
+          <span className="text-xs text-muted shrink-0">Letterhead:</span>
+          <select
+            defaultValue=""
+            disabled={swappingLetterhead}
+            onChange={(e) => handleSwapLetterhead(e.target.value)}
+            className="text-sm bg-transparent border-none focus:outline-none flex-1"
+          >
+            <option value="">
+              {appliedLetterheadName ? `Swapped to: ${appliedLetterheadName}` : "Keep as uploaded"}
+            </option>
+            {letterheads.map((l) => (
+              <option key={l.id} value={l.id}>
+                Use "{l.name}"
+              </option>
+            ))}
+          </select>
+          {swappingLetterhead && <span className="text-xs text-muted shrink-0">Applying…</span>}
+        </div>
+      )}
+
       <div className="grid grid-cols-[1fr_320px] gap-6">
         <DocPreview
           paragraphs={model.paragraphs}

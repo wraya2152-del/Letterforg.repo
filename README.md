@@ -37,6 +37,19 @@ Recurring recipients (the PATH Officer, an embassy, an MP, the Ministry) are sav
 picked from a dropdown when filling a letter that has a detected address block — or you can
 still type a one-off recipient by hand.
 
+## Letterheads
+
+A separate library for the crest/school-identity block itself. Capture one from any letter
+that already has it — click through the paragraphs to mark where the letterhead ends (a
+sensible default is pre-selected), give it a name, save. This carries over the embedded crest
+image and its exact formatting, not just the text.
+
+To use a saved letterhead, upload a template as usual — a "Letterhead" dropdown appears above
+the field-tagging screen letting you swap in any saved one before you start tagging fields
+(swapping shifts paragraph positions, so fields are re-detected fresh after a swap). The
+target letter's own date, recipient address, and body are left untouched — only the crest/header
+block at the very top is replaced.
+
 ## Known limitations (v1)
 
 - **Auto-detection is a starting point, not gospel.** Bold/underlined text used for genuine
@@ -44,10 +57,10 @@ still type a one-off recipient by hand.
   (non-bold) variable text won't be auto-suggested; click it manually to tag it.
 - **Table-based documents** (like a roster/acceptance list, as opposed to a letter) aren't a
   good fit for this tool — field detection assumes prose paragraphs, not spreadsheet-style rows.
-- **Letterhead swapping isn't built yet.** Right now the letterhead is whatever's baked into the
-  uploaded template. If you want a reusable letterhead library (e.g. compact vs. full crest) you
-  can drop into a *new* template from scratch, that's a natural next step — just say the word.
-- **Storage is per-browser.** Templates and the address book live in this browser's storage, not
+- **Letterhead capture only handles inline images.** The crest/logo needs to be an embedded
+  picture in the letterhead paragraphs (the normal case) — a background watermark or a header/
+  footer-section image wouldn't be picked up by the current extractor.
+- **Storage is per-browser.** Templates, the address book, and letterheads live in this browser's
   synced anywhere. Clearing browser data would clear them — worth knowing before that happens,
   not after.
 
@@ -65,11 +78,16 @@ src/
     TemplateLibrary.jsx     — saved templates grid
     GenerateModal.jsx       — fill-in form + export
     AddressBook.jsx         — recipient CRUD
+    LetterheadLibrary.jsx   — saved letterheads grid
+    LetterheadCapture.jsx   — upload + boundary-picker + save flow
 scripts/
-  test-detect.mjs    — npm run test:detect — runs field detection against samples/*.docx and
-                        prints what it finds, useful when tuning the heuristics
-  test-generate.mjs  — end-to-end parse -> edit -> export -> re-verify smoke test
-  test-address.mjs   — same, for the address-block replacement path
+  test-detect.mjs     — npm run test:detect — runs field detection against samples/*.docx and
+                         prints what it finds, useful when tuning the heuristics
+  test-generate.mjs   — npm run test:generate — end-to-end parse -> edit -> export -> re-verify
+  test-address.mjs    — same, for the address-block replacement path
+  test-letterhead.mjs — npm run test:letterhead — captures a letterhead from one sample and
+                         applies it to a different one, verifying the swapped doc still parses,
+                         fields/address re-detect correctly, and nothing else moved
 ```
 
 ## A note on how the engine handles Word's XML
@@ -81,3 +99,11 @@ paragraph subtree (not just direct children) so nothing wrapped in a smart tag g
 dropped. This was a real bug caught during testing — worth knowing if you extend the detection
 logic later: always test detection AND a full generate-and-render round trip against a real
 sample before trusting a heuristic change.
+
+One more gotcha, hit while building the letterhead library: serializing a single paragraph in
+isolation (`XMLSerializer.serializeToString(someParagraphNode)`) can rename namespace prefixes —
+`r:embed="rId7"` came out as `ns1:embed="rId7"` once captured standalone. Remapping relationship
+IDs by string-matching `r:embed="..."` silently found nothing. Fixed by remapping via namespace-
+aware DOM attribute access (`getAttributeNodeNS`) after parsing, instead of string matching
+before parsing. Same lesson applies anywhere else this codebase manipulates a paragraph pulled
+out of its original document context.

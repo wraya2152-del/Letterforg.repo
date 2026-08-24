@@ -1,19 +1,25 @@
 import { useEffect, useState } from "react";
-import { FileText, BookUser, Feather } from "lucide-react";
+import { FileText, BookUser, Feather, FileImage } from "lucide-react";
 import TemplateLibrary from "./components/TemplateLibrary";
 import TemplateWorkspace from "./components/TemplateWorkspace";
 import GenerateModal from "./components/GenerateModal";
 import AddressBook from "./components/AddressBook";
+import LetterheadLibrary from "./components/LetterheadLibrary";
+import LetterheadCapture from "./components/LetterheadCapture";
 import {
   loadTemplates,
   saveTemplates,
   loadAddresses,
   saveAddresses,
+  loadLetterheads,
+  saveLetterheads,
   deleteDocxBlob,
+  deleteLetterheadRecord,
 } from "./lib/storage";
 
 const NAV = [
   { id: "templates", label: "Templates", icon: FileText },
+  { id: "letterheads", label: "Letterheads", icon: FileImage },
   { id: "addresses", label: "Address Book", icon: BookUser },
 ];
 
@@ -21,11 +27,14 @@ export default function App() {
   const [tab, setTab] = useState("templates");
   const [templates, setTemplates] = useState(loadTemplates());
   const [addresses, setAddresses] = useState(loadAddresses());
+  const [letterheads, setLetterheads] = useState(loadLetterheads());
   const [creating, setCreating] = useState(false);
+  const [capturingLetterhead, setCapturingLetterhead] = useState(false);
   const [activeTemplate, setActiveTemplate] = useState(null);
 
   useEffect(() => saveTemplates(templates), [templates]);
   useEffect(() => saveAddresses(addresses), [addresses]);
+  useEffect(() => saveLetterheads(letterheads), [letterheads]);
 
   function handleSaved(newTemplate) {
     setTemplates([...templates, newTemplate]);
@@ -35,6 +44,16 @@ export default function App() {
   async function handleDeleteTemplate(id) {
     await deleteDocxBlob(id);
     setTemplates(templates.filter((t) => t.id !== id));
+  }
+
+  function handleLetterheadSaved(newLetterhead) {
+    setLetterheads([...letterheads, newLetterhead]);
+    setCapturingLetterhead(false);
+  }
+
+  async function handleDeleteLetterhead(id) {
+    await deleteLetterheadRecord(id);
+    setLetterheads(letterheads.filter((l) => l.id !== id));
   }
 
   return (
@@ -54,6 +73,7 @@ export default function App() {
                 onClick={() => {
                   setTab(item.id);
                   setCreating(false);
+                  setCapturingLetterhead(false);
                 }}
                 className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-sm transition-colors ${
                   active
@@ -75,13 +95,30 @@ export default function App() {
       <main className="flex-1 overflow-y-auto px-10 py-8">
         {tab === "templates" &&
           (creating ? (
-            <TemplateWorkspace onSaved={handleSaved} onCancel={() => setCreating(false)} />
+            <TemplateWorkspace
+              onSaved={handleSaved}
+              onCancel={() => setCreating(false)}
+              letterheads={letterheads}
+            />
           ) : (
             <TemplateLibrary
               templates={templates}
               onNew={() => setCreating(true)}
               onUse={setActiveTemplate}
               onDelete={handleDeleteTemplate}
+            />
+          ))}
+        {tab === "letterheads" &&
+          (capturingLetterhead ? (
+            <LetterheadCapture
+              onSaved={handleLetterheadSaved}
+              onCancel={() => setCapturingLetterhead(false)}
+            />
+          ) : (
+            <LetterheadLibrary
+              letterheads={letterheads}
+              onNew={() => setCapturingLetterhead(true)}
+              onDelete={handleDeleteLetterhead}
             />
           ))}
         {tab === "addresses" && (

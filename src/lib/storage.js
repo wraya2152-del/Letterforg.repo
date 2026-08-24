@@ -1,6 +1,7 @@
 const DB_NAME = "letterforge";
-const DB_VERSION = 1;
+const DB_VERSION = 2;
 const STORE = "docxFiles";
+const LETTERHEAD_STORE = "letterheadRecords";
 
 function openDb() {
   return new Promise((resolve, reject) => {
@@ -9,6 +10,9 @@ function openDb() {
       const db = req.result;
       if (!db.objectStoreNames.contains(STORE)) {
         db.createObjectStore(STORE);
+      }
+      if (!db.objectStoreNames.contains(LETTERHEAD_STORE)) {
+        db.createObjectStore(LETTERHEAD_STORE);
       }
     };
     req.onsuccess = () => resolve(req.result);
@@ -46,10 +50,43 @@ export async function deleteDocxBlob(id) {
   });
 }
 
-// ---------- localStorage: template metadata + address book ----------
+// ---------- IndexedDB: letterhead records (paragraph XML + embedded media) ----------
+
+export async function saveLetterheadRecord(id, record) {
+  const db = await openDb();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(LETTERHEAD_STORE, "readwrite");
+    tx.objectStore(LETTERHEAD_STORE).put(record, id);
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error);
+  });
+}
+
+export async function loadLetterheadRecord(id) {
+  const db = await openDb();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(LETTERHEAD_STORE, "readonly");
+    const req = tx.objectStore(LETTERHEAD_STORE).get(id);
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+  });
+}
+
+export async function deleteLetterheadRecord(id) {
+  const db = await openDb();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(LETTERHEAD_STORE, "readwrite");
+    tx.objectStore(LETTERHEAD_STORE).delete(id);
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error);
+  });
+}
+
+// ---------- localStorage: template metadata, address book, letterhead metadata ----------
 
 const TEMPLATES_KEY = "letterforge:templates";
 const ADDRESSES_KEY = "letterforge:addresses";
+const LETTERHEADS_KEY = "letterforge:letterheads";
 
 export function loadTemplates() {
   try {
@@ -71,6 +108,17 @@ export function loadAddresses() {
 }
 export function saveAddresses(addresses) {
   localStorage.setItem(ADDRESSES_KEY, JSON.stringify(addresses));
+}
+
+export function loadLetterheads() {
+  try {
+    return JSON.parse(localStorage.getItem(LETTERHEADS_KEY) || "[]");
+  } catch {
+    return [];
+  }
+}
+export function saveLetterheads(letterheads) {
+  localStorage.setItem(LETTERHEADS_KEY, JSON.stringify(letterheads));
 }
 
 export function uid() {

@@ -83,27 +83,16 @@ function mergeRunsInPlace(doc) {
 // ---------- public: parse ----------
 
 /**
- * Parses a docx ArrayBuffer into a structured, editable model:
- * { zip, xmlDoc, paragraphs: [{ pIndex, runs: [{rIndex, text, bold, underline, italic, node}] }] }
- * `node` is a live reference to the run's <w:t> element for later mutation.
+ * Rebuilds the paragraphs array (pIndex/runs/node refs) by walking the
+ * current state of an xmlDoc. Used both by parseDocx (first parse) and
+ * after mutating the DOM directly (e.g. applyLetterhead), so callers
+ * always have fresh, correct pIndex/rIndex references afterward.
  */
-export async function parseDocx(arrayBuffer) {
-  const zip = await JSZip.loadAsync(arrayBuffer);
-  const docXmlFile = zip.file("word/document.xml");
-  if (!docXmlFile) throw new Error("Not a valid .docx (missing word/document.xml)");
-  const xmlText = await docXmlFile.async("string");
-  const parser = new DOMParser();
-  const xmlDoc = parser.parseFromString(xmlText, "application/xml");
-  if (xmlDoc.getElementsByTagName("parsererror").length) {
-    throw new Error("Could not parse document.xml — file may be corrupt");
-  }
-
-  mergeRunsInPlace(xmlDoc);
-
+function deriveParagraphs(xmlDoc) {
   const body = xmlDoc.getElementsByTagNameNS(W_NS, "body")[0];
   const pNodes = qAll(body, "p");
 
-  const paragraphs = pNodes.map((pNode, pIndex) => {
+  return pNodes.map((pNode, pIndex) => {
     const runNodes = runsInParagraph(pNode);
     const runs = runNodes
       .map((rNode, rIndex) => {
@@ -124,8 +113,29 @@ export async function parseDocx(arrayBuffer) {
         };
       })
       .filter(Boolean);
-    return { pIndex, runs, isEmpty: runs.length === 0 };
+    return { pIndex, runs, isEmpty: runs.length === 0, node: pNode };
   });
+}
+
+/**
+ * Parses a docx ArrayBuffer into a structured, editable model:
+ * { zip, xmlDoc, paragraphs: [{ pIndex, runs: [{rIndex, text, bold, underline, italic, node}] }] }
+ * `node` is a live reference to the run's <w:t> element for later mutation.
+ */
+export async function parseDocx(arrayBuffer) {
+  const zip = await JSZip.loadAsync(arrayBuffer);
+  const docXmlFile = zip.file("word/document.xml");
+  if (!docXmlFile) throw new Error("Not a valid .docx (missing word/document.xml)");
+  const xmlText = await docXmlFile.async("string");
+  const parser = new DOMParser();
+  const xmlDoc = parser.parseFromString(xmlText, "application/xml");
+  if (xmlDoc.getElementsByTagName("parsererror").length) {
+    throw new Error("Could not parse document.xml — file may be corrupt");
+  }
+
+  mergeRunsInPlace(xmlDoc);
+
+  const paragraphs = deriveParagraphs(xmlDoc);
 
   return { zip, xmlDoc, paragraphs };
 }
@@ -166,23 +176,14 @@ function isBoilerplate(text) {
 }
 
 /**
- * Scans parsed paragraphs and returns suggested fields.
- * Each suggestion references a single run via {pIndex, rIndex}.
+ * Finds the last paragraph index that belongs to the letterhead — the
+ * crest text, address, phone/email, board chairman/principal lines — by
+ * locating the salutation ("Dear ..." or "TO WHOM IT MAY CONCERN") and
+ * falling back to the date line itself if neither is present. Shared by
+ * field detection (to exclude letterhead fragments) and the letterhead
+ * capture UI (to suggest a sensible default boundary).
  */
-export function detectFields(paragraphs) {
-  const suggestions = [];
-  let counter = 0;
-
-  // Everything in the letterhead (crest text, address, phone/email, board
-  // chairman/principal lines) sits before the salutation ("Dear ..."), and
-  // is often split into oddly-sized run fragments for its decorative
-  // styling. Restricting name-style detection to AFTER the salutation
-  // avoids tagging letterhead fragments as fields — the body is where
-  // real variable content (names, subject lines) actually lives.
-  // Some letters skip a "Dear ..." salutation entirely and go straight to
-  // "TO WHOM IT MAY CONCERN" as the opener — treat that the same way. Fall
-  // back to the date line itself as the boundary if neither is present, so
-  // the letterhead is always excluded from name-detection.
+export function detectLetterheadBoundary(paragraphs) {
   let dearIdx = -1;
   let dateLineIdx = -1;
   paragraphs.forEach(({ pIndex, runs }) => {
@@ -195,6 +196,39 @@ export function detectFields(paragraphs) {
     }
   });
   if (dearIdx === -1) dearIdx = dateLineIdx;
+  return dearIdx; // index of the boundary paragraph itself (Dear.../date line), not part of the letterhead
+}
+
+/**
+ * Finds the last paragraph index that belongs to the actual letterhead —
+ * just the crest/school-identity block (name, address, phone, board
+ * chairman/principal) — stopping BEFORE the date line. This is narrower
+ * than detectLetterheadBoundary on purpose: the date and recipient address
+ * are per-letter content, not part of a reusable letterhead, even though
+ * both come before "Dear ...". Falls back to detectLetterheadBoundary if no
+ * date line is found (e.g. a letterhead-only capture with no date yet).
+ */
+export function detectLetterheadEnd(paragraphs) {
+  let dateLineIdx = -1;
+  paragraphs.forEach(({ pIndex, runs }) => {
+    const text = runs.map((r) => r.text).join("");
+    if (dateLineIdx === -1 && DATE_RE.test(text) && text.trim().length <= 40) {
+      dateLineIdx = pIndex;
+    }
+  });
+  if (dateLineIdx === -1) return detectLetterheadBoundary(paragraphs) - 1;
+  return dateLineIdx - 1;
+}
+
+/**
+ * Scans parsed paragraphs and returns suggested fields.
+ * Each suggestion references a single run via {pIndex, rIndex}.
+ */
+export function detectFields(paragraphs) {
+  const suggestions = [];
+  let counter = 0;
+
+  const dearIdx = detectLetterheadBoundary(paragraphs);
 
   paragraphs.forEach(({ pIndex, runs }) => {
     runs.forEach((run) => {
@@ -362,4 +396,188 @@ export async function generateDocx({ zip, xmlDoc, paragraphs }, edits) {
       "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
   });
   return blob;
+}
+
+// ---------- public: letterhead library ----------
+
+const REL_NS = "http://schemas.openxmlformats.org/package/2006/relationships";
+const CT_NS = "http://schemas.openxmlformats.org/package/2006/content-types";
+const R_NS = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
+const IMAGE_REL_TYPE = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/image";
+
+const EXT_CONTENT_TYPES = {
+  png: "image/png",
+  jpg: "image/jpeg",
+  jpeg: "image/jpeg",
+  gif: "image/gif",
+  bmp: "image/bmp",
+  emf: "image/x-emf",
+  wmf: "image/x-wmf",
+  tif: "image/tiff",
+  tiff: "image/tiff",
+};
+
+async function loadRelsDoc(zip) {
+  const relsFile = zip.file("word/_rels/document.xml.rels");
+  const text = relsFile
+    ? await relsFile.async("string")
+    : `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="${REL_NS}"></Relationships>`;
+  return new DOMParser().parseFromString(text, "application/xml");
+}
+
+async function loadContentTypesDoc(zip) {
+  const ctFile = zip.file("[Content_Types].xml");
+  const text = await ctFile.async("string");
+  return new DOMParser().parseFromString(text, "application/xml");
+}
+
+/**
+ * Captures a reusable letterhead from an already-parsed template: every
+ * paragraph from the top of the document through `endPIndex` (inclusive),
+ * plus any embedded images those paragraphs reference (crest, logo) and
+ * enough relationship metadata to re-attach them to a different document
+ * later. Everything returned is plain serializable data (strings + byte
+ * arrays) so it's safe to store as-is in IndexedDB.
+ */
+export async function extractLetterhead({ zip, xmlDoc, paragraphs }, endPIndex) {
+  const serializer = new XMLSerializer();
+  const selected = paragraphs.filter((p) => p.pIndex <= endPIndex);
+  if (selected.length === 0) throw new Error("Select at least one line for the letterhead.");
+
+  const relsDoc = await loadRelsDoc(zip);
+  const relById = new Map(
+    Array.from(relsDoc.getElementsByTagNameNS(REL_NS, "Relationship")).map((r) => [
+      r.getAttribute("Id"),
+      r,
+    ])
+  );
+
+  const mediaByRid = new Map(); // oldRid -> media record
+  const paragraphsXml = [];
+
+  for (const p of selected) {
+    const pNode = p.node;
+    const blips = Array.from(pNode.getElementsByTagNameNS("*", "blip")).filter(
+      (b) => b.localName === "blip"
+    );
+    for (const blip of blips) {
+      const rid = blip.getAttributeNS(R_NS, "embed") || blip.getAttribute("r:embed");
+      if (!rid || mediaByRid.has(rid)) continue;
+      const rel = relById.get(rid);
+      if (!rel) continue;
+      const target = rel.getAttribute("Target"); // e.g. "media/image1.png"
+      const normalized = target.replace(/^\/?word\//, "").replace(/^\.?\//, "");
+      const mediaFile = zip.file(`word/${normalized}`) || zip.file(normalized);
+      if (!mediaFile) continue;
+      const bytes = await mediaFile.async("uint8array");
+      const ext = (normalized.split(".").pop() || "png").toLowerCase();
+      mediaByRid.set(rid, {
+        oldRid: rid,
+        ext,
+        contentType: EXT_CONTENT_TYPES[ext] || "image/png",
+        bytes,
+      });
+    }
+    paragraphsXml.push(serializer.serializeToString(pNode));
+  }
+
+  return {
+    paragraphsXml,
+    media: Array.from(mediaByRid.values()),
+  };
+}
+
+/**
+ * Applies a captured letterhead to a different (already-parsed) template:
+ * strips whatever's currently at the top of that document (through its own
+ * detected letterhead boundary), copies over the letterhead's images with
+ * freshly assigned relationship IDs so they can't collide with the target
+ * document's existing ones, remaps the paragraph XML to point at those new
+ * IDs, and inserts it all at the top. Returns a fresh model — re-derive
+ * fields/address block from its `paragraphs` afterward, since indices shift.
+ */
+export async function applyLetterhead({ zip, xmlDoc, paragraphs }, letterhead) {
+  const body = xmlDoc.getElementsByTagNameNS(W_NS, "body")[0];
+  const cutoff = detectLetterheadEnd(paragraphs);
+
+  // Remove the target doc's current letterhead paragraphs.
+  paragraphs
+    .filter((p) => p.pIndex <= cutoff)
+    .forEach((p) => {
+      if (p.node && p.node.parentNode) p.node.parentNode.removeChild(p.node);
+    });
+
+  // Wire up media: assign each image a relationship ID guaranteed not to
+  // collide with the target document's existing ones.
+  const relsDoc = await loadRelsDoc(zip);
+  const relsRoot = relsDoc.documentElement;
+  const existingIds = Array.from(relsDoc.getElementsByTagNameNS(REL_NS, "Relationship")).map(
+    (r) => parseInt((r.getAttribute("Id") || "").replace(/\D/g, ""), 10) || 0
+  );
+  let nextId = Math.max(0, ...existingIds) + 1;
+
+  const ctDoc = await loadContentTypesDoc(zip);
+  const ctRoot = ctDoc.documentElement;
+  const existingDefaults = new Set(
+    Array.from(ctDoc.getElementsByTagNameNS(CT_NS, "Default")).map((d) =>
+      (d.getAttribute("Extension") || "").toLowerCase()
+    )
+  );
+
+  const ridMap = new Map(); // oldRid -> newRid
+  let mediaCounter = Date.now() % 100000;
+  for (const m of letterhead.media || []) {
+    const newRid = `rId${nextId++}`;
+    ridMap.set(m.oldRid, newRid);
+    const mediaFilename = `letterhead_${mediaCounter++}.${m.ext}`;
+    zip.file(`word/media/${mediaFilename}`, m.bytes);
+
+    const rel = relsDoc.createElementNS(REL_NS, "Relationship");
+    rel.setAttribute("Id", newRid);
+    rel.setAttribute("Type", IMAGE_REL_TYPE);
+    rel.setAttribute("Target", `media/${mediaFilename}`);
+    relsRoot.appendChild(rel);
+
+    if (!existingDefaults.has(m.ext)) {
+      const def = ctDoc.createElementNS(CT_NS, "Default");
+      def.setAttribute("Extension", m.ext);
+      def.setAttribute("ContentType", m.contentType);
+      ctRoot.appendChild(def);
+      existingDefaults.add(m.ext);
+    }
+  }
+
+  const serializer = new XMLSerializer();
+  zip.file("word/_rels/document.xml.rels", serializer.serializeToString(relsDoc));
+  zip.file("[Content_Types].xml", serializer.serializeToString(ctDoc));
+
+  // Parse each saved paragraph, remap any r:embed references to the new
+  // relationship IDs, then import it into the target document and insert
+  // at the very top of the body (before whatever paragraphs remain).
+  // NOTE: remapping is done via namespace-aware DOM attribute access, not
+  // string matching — serializing a paragraph in isolation can rename the
+  // "r:" prefix to something auto-generated (e.g. "ns1:"), so looking for
+  // the literal text `r:embed="..."` silently finds nothing.
+  const parser = new DOMParser();
+  const firstRemaining = qDirect(body, "p")[0] || null;
+  for (const pXml of letterhead.paragraphsXml) {
+    const parsed = parser.parseFromString(pXml, "application/xml");
+    if (parsed.getElementsByTagName("parsererror").length) continue;
+
+    const blips = Array.from(parsed.getElementsByTagNameNS("*", "blip")).filter(
+      (b) => b.localName === "blip"
+    );
+    for (const blip of blips) {
+      const attr = blip.getAttributeNodeNS(R_NS, "embed");
+      if (attr && ridMap.has(attr.value)) {
+        attr.value = ridMap.get(attr.value);
+      }
+    }
+
+    const imported = xmlDoc.importNode(parsed.documentElement, true);
+    body.insertBefore(imported, firstRemaining);
+  }
+
+  const newParagraphs = deriveParagraphs(xmlDoc);
+  return { zip, xmlDoc, paragraphs: newParagraphs };
 }
