@@ -1,0 +1,150 @@
+import { useState, useCallback } from "react";
+import { UploadCloud, ArrowLeft, Check } from "lucide-react";
+import { parseDocx, detectFields, detectAddressBlock } from "../lib/docxEngine";
+import { saveDocxBlob, uid } from "../lib/storage";
+import DocPreview from "./DocPreview";
+import FieldPanel from "./FieldPanel";
+
+export default function TemplateWorkspace({ onSaved, onCancel }) {
+  const [fileName, setFileName] = useState(null);
+  const [arrayBuffer, setArrayBuffer] = useState(null);
+  const [model, setModel] = useState(null); // { paragraphs }
+  const [fields, setFields] = useState([]);
+  const [addressBlock, setAddressBlock] = useState(null);
+  const [templateName, setTemplateName] = useState("");
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState(null);
+
+  const handleFile = useCallback(async (file) => {
+    setError(null);
+    setLoading(true);
+    try {
+      const buf = await file.arrayBuffer();
+      const parsed = await parseDocx(buf);
+      const suggested = detectFields(parsed.paragraphs);
+      const addrBlock = detectAddressBlock(parsed.paragraphs);
+      setArrayBuffer(buf);
+      setModel(parsed);
+      setFields(suggested);
+      setAddressBlock(addrBlock);
+      setFileName(file.name);
+      setTemplateName(file.name.replace(/\.docx?$/i, "").replace(/[_-]+/g, " "));
+    } catch (e) {
+      setError(e.message || "Couldn't read that file.");
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  function toggleRun(pIndex, rIndex, text) {
+    const existing = fields.find((f) => f.pIndex === pIndex && f.rIndex === rIndex);
+    if (existing) {
+      setFields(fields.filter((f) => f.id !== existing.id));
+    } else {
+      setFields([
+        ...fields,
+        { id: uid(), type: "custom", label: "Field", pIndex, rIndex, originalText: text },
+      ]);
+    }
+  }
+
+  function relabelField(id, patch) {
+    setFields(fields.map((f) => (f.id === id ? { ...f, ...patch } : f)));
+  }
+  function removeField(id) {
+    setFields(fields.filter((f) => f.id !== id));
+  }
+
+  async function handleSave() {
+    if (!templateName.trim()) {
+      setError("Give the template a name first.");
+      return;
+    }
+    const id = uid();
+    await saveDocxBlob(id, arrayBuffer);
+    onSaved({
+      id,
+      name: templateName.trim(),
+      fileName,
+      fields,
+      addressBlock,
+      createdAt: Date.now(),
+    });
+  }
+
+  if (!model) {
+    return (
+      <div className="max-w-xl mx-auto mt-16">
+        <button
+          onClick={onCancel}
+          className="flex items-center gap-1.5 text-sm text-muted hover:text-ink mb-6"
+        >
+          <ArrowLeft size={15} /> Back
+        </button>
+        <label
+          className="flex flex-col items-center justify-center gap-3 border-2 border-dashed border-line rounded-2xl py-16 cursor-pointer hover:border-accent/50 hover:bg-accentSoft/40 transition-colors bg-white"
+          onDragOver={(e) => e.preventDefault()}
+          onDrop={(e) => {
+            e.preventDefault();
+            const f = e.dataTransfer.files?.[0];
+            if (f) handleFile(f);
+          }}
+        >
+          <UploadCloud size={28} className="text-muted" />
+          <div className="text-sm text-ink font-medium">
+            {loading ? "Reading document…" : "Drop a .docx letter here, or click to choose one"}
+          </div>
+          <div className="text-xs text-muted">
+            Your formatting, letterhead, and layout stay exactly as-is.
+          </div>
+          <input
+            type="file"
+            accept=".docx"
+            className="hidden"
+            onChange={(e) => e.target.files?.[0] && handleFile(e.target.files[0])}
+          />
+        </label>
+        {error && <p className="text-sm text-red-600 mt-4">{error}</p>}
+      </div>
+    );
+  }
+
+  return (
+    <div>
+      <div className="flex items-center justify-between mb-5">
+        <button
+          onClick={onCancel}
+          className="flex items-center gap-1.5 text-sm text-muted hover:text-ink"
+        >
+          <ArrowLeft size={15} /> Cancel
+        </button>
+        <input
+          value={templateName}
+          onChange={(e) => setTemplateName(e.target.value)}
+          className="text-lg font-semibold bg-transparent border-b border-transparent hover:border-line focus:border-accent focus:outline-none text-center"
+        />
+        <button
+          onClick={handleSave}
+          className="flex items-center gap-1.5 bg-accent text-white text-sm font-medium px-4 py-2 rounded-lg hover:bg-accent/90 transition-colors"
+        >
+          <Check size={15} /> Save template
+        </button>
+      </div>
+      {error && <p className="text-sm text-red-600 mb-3">{error}</p>}
+      <div className="grid grid-cols-[1fr_320px] gap-6">
+        <DocPreview
+          paragraphs={model.paragraphs}
+          fields={fields}
+          onRunClick={toggleRun}
+          addressBlock={addressBlock}
+        />
+        <FieldPanel
+          fields={fields}
+          onRelabel={relabelField}
+          onRemove={removeField}
+          addressBlock={addressBlock}
+        />
+      </div>
+    </div>
+  );
+}
