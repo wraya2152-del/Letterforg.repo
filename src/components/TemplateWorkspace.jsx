@@ -1,4 +1,4 @@
-import { useState, useCallback } from "react";
+import { useState, useCallback, useEffect } from "react";
 import { UploadCloud, ArrowLeft, Check, FileImage } from "lucide-react";
 import {
   parseDocx,
@@ -7,21 +7,47 @@ import {
   applyLetterhead,
   generateDocx,
 } from "../lib/docxEngine";
-import { saveDocxBlob, loadLetterheadRecord, uid } from "../lib/storage";
+import { saveDocxBlob, loadDocxBlob, loadLetterheadRecord, uid } from "../lib/storage";
 import DocPreview from "./DocPreview";
 import FieldPanel from "./FieldPanel";
 
-export default function TemplateWorkspace({ onSaved, onCancel, letterheads = [] }) {
-  const [fileName, setFileName] = useState(null);
+export default function TemplateWorkspace({ onSaved, onCancel, letterheads = [], existingTemplate = null }) {
+  const [fileName, setFileName] = useState(existingTemplate?.fileName || null);
   const [arrayBuffer, setArrayBuffer] = useState(null);
   const [model, setModel] = useState(null); // { paragraphs }
-  const [fields, setFields] = useState([]);
-  const [addressBlock, setAddressBlock] = useState(null);
-  const [templateName, setTemplateName] = useState("");
-  const [loading, setLoading] = useState(false);
+  const [fields, setFields] = useState(existingTemplate?.fields || []);
+  const [addressBlock, setAddressBlock] = useState(existingTemplate?.addressBlock || null);
+  const [templateName, setTemplateName] = useState(existingTemplate?.name || "");
+  const [loading, setLoading] = useState(!!existingTemplate);
   const [error, setError] = useState(null);
   const [swappingLetterhead, setSwappingLetterhead] = useState(false);
   const [appliedLetterheadName, setAppliedLetterheadName] = useState(null);
+
+  // Editing an existing template: load its saved bytes and reuse its saved
+  // field/address-block tagging rather than re-detecting from scratch, so
+  // prior manual labels and untagged fields aren't lost.
+  useEffect(() => {
+    if (!existingTemplate) return;
+    let cancelled = false;
+    (async () => {
+      try {
+        const buf = await loadDocxBlob(existingTemplate.id);
+        if (!buf) throw new Error("This template's file is missing from storage.");
+        const parsed = await parseDocx(buf);
+        if (cancelled) return;
+        setArrayBuffer(buf);
+        setModel(parsed);
+      } catch (e) {
+        if (!cancelled) setError(e.message || "Couldn't load that template.");
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [existingTemplate]);
 
   const handleFile = useCallback(async (file) => {
     setError(null);
@@ -94,7 +120,7 @@ export default function TemplateWorkspace({ onSaved, onCancel, letterheads = [] 
       setError("Give the template a name first.");
       return;
     }
-    const id = uid();
+    const id = existingTemplate?.id || uid();
     await saveDocxBlob(id, arrayBuffer);
     onSaved({
       id,
@@ -102,8 +128,16 @@ export default function TemplateWorkspace({ onSaved, onCancel, letterheads = [] 
       fileName,
       fields,
       addressBlock,
-      createdAt: Date.now(),
+      createdAt: existingTemplate?.createdAt || Date.now(),
     });
+  }
+
+  if (loading && existingTemplate) {
+    return (
+      <div className="max-w-xl mx-auto mt-16 text-center text-sm text-muted">
+        Loading template…
+      </div>
+    );
   }
 
   if (!model) {
@@ -161,7 +195,7 @@ export default function TemplateWorkspace({ onSaved, onCancel, letterheads = [] 
           onClick={handleSave}
           className="flex items-center gap-1.5 bg-accent text-white text-sm font-medium px-4 py-2 rounded-lg hover:bg-accent/90 transition-colors"
         >
-          <Check size={15} /> Save template
+          <Check size={15} /> {existingTemplate ? "Save changes" : "Save template"}
         </button>
       </div>
       {error && <p className="text-sm text-red-600 mb-3">{error}</p>}

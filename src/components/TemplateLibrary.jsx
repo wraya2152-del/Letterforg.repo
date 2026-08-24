@@ -1,6 +1,19 @@
-import { FileText, Plus, Trash2, Play } from "lucide-react";
+import { useState } from "react";
+import { FileText, Plus, Trash2, Play, Eye, Pencil, Check, X } from "lucide-react";
 
-export default function TemplateLibrary({ templates, onNew, onUse, onDelete }) {
+export default function TemplateLibrary({ templates, onNew, onUse, onDelete, onPreview, onEdit, onRename }) {
+  const [renamingId, setRenamingId] = useState(null);
+  const [renameValue, setRenameValue] = useState("");
+
+  function startRename(t) {
+    setRenamingId(t.id);
+    setRenameValue(t.name);
+  }
+  function commitRename(id) {
+    if (renameValue.trim()) onRename(id, renameValue.trim());
+    setRenamingId(null);
+  }
+
   return (
     <div>
       <div className="flex items-center justify-between mb-6">
@@ -33,28 +46,80 @@ export default function TemplateLibrary({ templates, onNew, onUse, onDelete }) {
               key={t.id}
               className="bg-white border border-line rounded-xl shadow-card p-4 flex flex-col gap-3"
             >
-              <div className="flex items-start justify-between">
-                <div className="flex items-center gap-2 min-w-0">
+              <div className="flex items-start justify-between gap-2">
+                <div className="flex items-center gap-2 min-w-0 flex-1">
                   <FileText size={16} className="text-accent shrink-0" />
-                  <span className="text-sm font-medium text-ink truncate">{t.name}</span>
+                  {renamingId === t.id ? (
+                    <input
+                      autoFocus
+                      value={renameValue}
+                      onChange={(e) => setRenameValue(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter") commitRename(t.id);
+                        if (e.key === "Escape") setRenamingId(null);
+                      }}
+                      className="text-sm font-medium text-ink border-b border-accent bg-transparent focus:outline-none min-w-0 flex-1"
+                    />
+                  ) : (
+                    <span className="text-sm font-medium text-ink truncate">{t.name}</span>
+                  )}
                 </div>
-                <button
-                  onClick={() => onDelete(t.id)}
-                  className="text-muted hover:text-red-500 shrink-0"
-                >
-                  <Trash2 size={14} />
-                </button>
+                <div className="flex items-center gap-1 shrink-0">
+                  {renamingId === t.id ? (
+                    <>
+                      <button onClick={() => commitRename(t.id)} className="text-accent hover:text-accent/80">
+                        <Check size={14} />
+                      </button>
+                      <button onClick={() => setRenamingId(null)} className="text-muted hover:text-ink">
+                        <X size={14} />
+                      </button>
+                    </>
+                  ) : (
+                    <>
+                      <button
+                        onClick={() => startRename(t)}
+                        className="text-muted hover:text-ink"
+                        title="Rename"
+                      >
+                        <Pencil size={13} />
+                      </button>
+                      <button
+                        onClick={() => onDelete(t.id)}
+                        className="text-muted hover:text-red-500"
+                        title="Delete"
+                      >
+                        <Trash2 size={14} />
+                      </button>
+                    </>
+                  )}
+                </div>
               </div>
               <div className="text-xs text-muted">
                 {t.fields.length} field{t.fields.length === 1 ? "" : "s"}
                 {t.addressBlock ? " · recipient address" : ""}
               </div>
-              <button
-                onClick={() => onUse(t)}
-                className="flex items-center justify-center gap-1.5 border border-line rounded-lg py-1.5 text-sm text-ink hover:border-accent hover:text-accent transition-colors"
-              >
-                <Play size={13} /> Use template
-              </button>
+              <div className="flex gap-2">
+                <button
+                  onClick={() => onPreview(t)}
+                  className="flex items-center justify-center gap-1.5 border border-line rounded-lg py-1.5 px-2 text-sm text-ink hover:border-accent hover:text-accent transition-colors"
+                  title="Preview"
+                >
+                  <Eye size={13} />
+                </button>
+                <button
+                  onClick={() => onEdit(t)}
+                  className="flex items-center justify-center gap-1.5 border border-line rounded-lg py-1.5 px-2 text-sm text-ink hover:border-accent hover:text-accent transition-colors"
+                  title="Edit fields"
+                >
+                  <Pencil size={13} />
+                </button>
+                <button
+                  onClick={() => onUse(t)}
+                  className="flex-1 flex items-center justify-center gap-1.5 border border-line rounded-lg py-1.5 text-sm text-ink hover:border-accent hover:text-accent transition-colors"
+                >
+                  <Play size={13} /> Use template
+                </button>
+              </div>
             </div>
           ))}
         </div>

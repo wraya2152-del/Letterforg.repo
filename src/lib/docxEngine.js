@@ -352,13 +352,11 @@ export function detectAddressBlock(paragraphs) {
 // ---------- public: generate ----------
 
 /**
- * Applies field values back into the live XML DOM (mutates the parsed
- * model's nodes), then re-serializes and repackages as a .docx Blob.
- * `values` is [{pIndex, rIndex, value}] — for a multi-line address block,
- * pass one entry per line paragraph; extra lines beyond what the template
- * had are inserted as sibling paragraphs cloned from the last address line.
+ * Mutates a parsed model's live DOM nodes to reflect the given field edits.
+ * Shared by generateDocx (export) and preview rendering (no zip/download),
+ * so "what you'll get" is always derived from the exact same code path.
  */
-export async function generateDocx({ zip, xmlDoc, paragraphs }, edits) {
+export function applyEditsToModel({ paragraphs }, edits) {
   for (const edit of edits) {
     const para = paragraphs.find((p) => p.pIndex === edit.pIndex);
     if (!para || para.runs.length === 0) continue;
@@ -385,6 +383,18 @@ export async function generateDocx({ zip, xmlDoc, paragraphs }, edits) {
       run.node.setAttribute("xml:space", "preserve");
     }
   }
+}
+
+/**
+ * Applies field values back into the live XML DOM (mutates the parsed
+ * model's nodes), then re-serializes and repackages as a .docx Blob.
+ * `values` is [{pIndex, rIndex, value}] — for a multi-line address block,
+ * pass one entry per line paragraph; extra lines beyond what the template
+ * had are inserted as sibling paragraphs cloned from the last address line.
+ */
+export async function generateDocx(model, edits) {
+  const { zip, xmlDoc } = model;
+  applyEditsToModel(model, edits);
 
   const serializer = new XMLSerializer();
   const newXml = serializer.serializeToString(xmlDoc);

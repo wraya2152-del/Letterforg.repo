@@ -1,14 +1,16 @@
 import { useEffect, useState } from "react";
-import { X, Download, BookUser } from "lucide-react";
-import { parseDocx, generateDocx } from "../lib/docxEngine";
+import { X, Download, BookUser, Eye } from "lucide-react";
+import { parseDocx, generateDocx, applyEditsToModel } from "../lib/docxEngine";
 import { loadDocxBlob } from "../lib/storage";
+import LetterPreviewModal from "./LetterPreviewModal";
 
 export default function GenerateModal({ template, addresses, onClose }) {
   const [values, setValues] = useState({});
-  const [addressMode, setAddressMode] = useState({}); // fieldId -> 'book' | 'custom'
   const [generating, setGenerating] = useState(false);
   const [error, setError] = useState(null);
   const [done, setDone] = useState(false);
+  const [previewParagraphs, setPreviewParagraphs] = useState(null);
+  const [previewLoading, setPreviewLoading] = useState(false);
 
   const primaryFields = template.fields.filter((f) => f.type !== "name-echo");
   const echoFields = template.fields.filter((f) => f.type === "name-echo");
@@ -26,55 +28,83 @@ export default function GenerateModal({ template, addresses, onClose }) {
     setValues((prev) => ({ ...prev, [id]: v }));
   }
 
+  function nameFieldId() {
+    const nameField = template.fields.find((f) => f.type === "name");
+    return nameField?.id;
+  }
+
+  function buildEdits(model) {
+    const edits = primaryFields.map((f) => ({
+      pIndex: f.pIndex,
+      rIndex: f.rIndex,
+      value: values[f.id] ?? f.originalText,
+    }));
+
+    // Propagate each primary field's new value to every linked echo
+    // (same name mentioned elsewhere in plain prose) via substring replace.
+    echoFields.forEach((echo) => {
+      const primary = primaryFields.find((p) => p.id === echo.echoOf);
+      if (!primary) return;
+      edits.push({
+        pIndex: echo.pIndex,
+        rIndex: echo.rIndex,
+        findText: echo.findText,
+        value: values[primary.id] ?? primary.originalText,
+      });
+    });
+
+    // Address block: if the recipient field maps to a saved address,
+    // spread its lines across the block's paragraphs (whole-paragraph
+    // replace so we don't fight the original run split).
+    if (template.addressBlock) {
+      const chosen = values["__address__"];
+      if (chosen) {
+        const lines = chosen.split("\n").filter((l) => l.trim());
+        const { startP, endP } = template.addressBlock;
+        const blockParaIndices = model.paragraphs
+          .map((p) => p.pIndex)
+          .filter((i) => i >= startP && i <= endP && model.paragraphs[i]?.runs.length);
+        blockParaIndices.forEach((pIndex, i) => {
+          edits.push({
+            pIndex,
+            wholeParagraph: true,
+            value: lines[i] ?? "",
+          });
+        });
+      }
+    }
+
+    return edits;
+  }
+
+  async function loadFilledModel() {
+    const buf = await loadDocxBlob(template.id);
+    if (!buf) throw new Error("Original template file is missing from storage.");
+    const model = await parseDocx(buf);
+    const edits = buildEdits(model);
+    applyEditsToModel(model, edits);
+    return model;
+  }
+
+  async function handlePreview() {
+    setError(null);
+    setPreviewLoading(true);
+    try {
+      const model = await loadFilledModel();
+      setPreviewParagraphs(model.paragraphs);
+    } catch (e) {
+      setError(e.message || "Couldn't build a preview.");
+    } finally {
+      setPreviewLoading(false);
+    }
+  }
+
   async function handleGenerate() {
     setGenerating(true);
     setError(null);
     try {
-      const buf = await loadDocxBlob(template.id);
-      if (!buf) throw new Error("Original template file is missing from storage.");
-      const model = await parseDocx(buf);
-
-      const edits = primaryFields.map((f) => ({
-        pIndex: f.pIndex,
-        rIndex: f.rIndex,
-        value: values[f.id] ?? f.originalText,
-      }));
-
-      // Propagate each primary field's new value to every linked echo
-      // (same name mentioned elsewhere in plain prose) via substring replace.
-      echoFields.forEach((echo) => {
-        const primary = primaryFields.find((p) => p.id === echo.echoOf);
-        if (!primary) return;
-        edits.push({
-          pIndex: echo.pIndex,
-          rIndex: echo.rIndex,
-          findText: echo.findText,
-          value: values[primary.id] ?? primary.originalText,
-        });
-      });
-
-      // Address block: if the recipient field maps to a saved address,
-      // spread its lines across the block's paragraphs (whole-paragraph
-      // replace so we don't fight the original run split).
-      if (template.addressBlock) {
-        const chosen = values["__address__"];
-        if (chosen) {
-          const lines = chosen.split("\n").filter((l) => l.trim());
-          const { startP, endP } = template.addressBlock;
-          const blockParaIndices = model.paragraphs
-            .map((p) => p.pIndex)
-            .filter((i) => i >= startP && i <= endP && model.paragraphs[i]?.runs.length);
-          blockParaIndices.forEach((pIndex, i) => {
-            edits.push({
-              pIndex,
-              wholeParagraph: true,
-              value: lines[i] ?? "",
-            });
-          });
-        }
-      }
-
-      const blob = await generateDocx(model, edits);
+      const model = await loadFilledModel();
+      const blob = await generateDocx(model, []); // edits already applied by loadFilledModel
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
       const safeName =
@@ -92,11 +122,6 @@ export default function GenerateModal({ template, addresses, onClose }) {
     } finally {
       setGenerating(false);
     }
-  }
-
-  function nameFieldId() {
-    const nameField = template.fields.find((f) => f.type === "name");
-    return nameField?.id;
   }
 
   return (
@@ -163,7 +188,14 @@ export default function GenerateModal({ template, addresses, onClose }) {
           {done && <p className="text-sm text-green-600">Downloaded — check your downloads folder.</p>}
         </div>
 
-        <div className="px-6 py-4 border-t border-line flex justify-end">
+        <div className="px-6 py-4 border-t border-line flex justify-end gap-2">
+          <button
+            onClick={handlePreview}
+            disabled={previewLoading}
+            className="flex items-center gap-1.5 border border-line text-ink text-sm font-medium px-4 py-2 rounded-lg hover:border-accent hover:text-accent transition-colors disabled:opacity-60"
+          >
+            <Eye size={15} /> {previewLoading ? "Loading…" : "Preview"}
+          </button>
           <button
             onClick={handleGenerate}
             disabled={generating}
@@ -173,6 +205,19 @@ export default function GenerateModal({ template, addresses, onClose }) {
           </button>
         </div>
       </div>
+
+      {previewParagraphs && (
+        <LetterPreviewModal
+          title={`Preview — ${template.name}`}
+          paragraphs={previewParagraphs}
+          onClose={() => setPreviewParagraphs(null)}
+          onDownload={async () => {
+            setPreviewParagraphs(null);
+            await handleGenerate();
+          }}
+          downloading={generating}
+        />
+      )}
     </div>
   );
 }

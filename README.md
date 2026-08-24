@@ -1,4 +1,4 @@
-# LetterForge
+# Letterforg
 
 A browser-based tool for reusing York Castle letter templates — reference letters, embassy
 letters, PATH/PEP letters, status letters, etc. Upload a letter once, tag the parts that change
@@ -28,8 +28,19 @@ Then open the printed local URL. For a deployable build: `npm run build` (output
 3. **Save the template** — it's now in your library, reusable for every future letter of that
    kind.
 4. **Use a template** — pick it, fill in the field values (or pick a recipient from your Address
-   Book), and export. The download is the original `.docx`, byte-for-byte, with only the tagged
-   text swapped.
+   Book), preview it if you want a look first, and export. The download is the original `.docx`,
+   byte-for-byte, with only the tagged text swapped.
+
+Each saved template card also has:
+- **Rename** (pencil icon next to the name) — edit in place, no need to re-upload.
+- **Preview** (eye icon) — see the template as-is, before deciding to use it.
+- **Edit fields** (pencil icon on the card) — reopens the tagging screen for that template, with
+  its existing fields/labels loaded, so you can add, remove, or relabel fields without starting
+  over. Saving updates the template in place.
+
+And in the fill-in form (Generate), a **Preview** button next to Generate & Download shows the
+letter with your values filled in — crest/logo aside (that only shows in the actual file) — so
+you can check it over before exporting.
 
 ## Address Book
 
@@ -75,8 +86,9 @@ src/
     TemplateWorkspace.jsx  — upload + tag-fields screen
     DocPreview.jsx          — clickable letter preview
     FieldPanel.jsx          — field list / relabeling
-    TemplateLibrary.jsx     — saved templates grid
-    GenerateModal.jsx       — fill-in form + export
+    TemplateLibrary.jsx     — saved templates grid (rename, preview, edit, use, delete)
+    GenerateModal.jsx       — fill-in form + preview + export
+    LetterPreviewModal.jsx  — shared read-only letter preview (templates & filled-in letters)
     AddressBook.jsx         — recipient CRUD
     LetterheadLibrary.jsx   — saved letterheads grid
     LetterheadCapture.jsx   — upload + boundary-picker + save flow
