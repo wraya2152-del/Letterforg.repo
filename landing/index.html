@@ -1,0 +1,607 @@
+<!DOCTYPE html>
+<html lang="en-JM">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+
+<!-- ============================ SEO ============================
+     This page exists to be found. The app itself sits behind a sign-in
+     gate, so a search engine crawling it finds a login form and nothing
+     else. Everything below — a descriptive title, a real meta
+     description, semantic headings, and genuine prose about what the
+     product does — is what gives a crawler something to index.
+     REPLACE the canonical/og:url values once a real domain is live;
+     a vercel.app subdomain will not rank.
+============================================================= -->
+<title>Transcripta — student transcript software for Jamaican high schools</title>
+<meta name="description" content="Transcript software for Jamaican secondary schools. Upload your school's Word template, enter the grades, download a finished transcript.">
+<link rel="canonical" href="https://transcriptaforschools.com/">
+
+<meta property="og:type" content="website">
+<meta property="og:title" content="Transcripta — student transcript software for Jamaican high schools">
+<meta property="og:description" content="Your school's transcript template becomes a fill-in-the-blanks tool. CSEC and CAPE grading built in.">
+<meta property="og:url" content="https://transcriptaforschools.com/">
+<meta property="og:image" content="https://transcriptaforschools.com/og-image.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Transcripta — your transcript template, turned into a tool">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content="https://transcriptaforschools.com/og-image.png">
+
+<link rel="icon" type="image/png" href="favicon.png">
+
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "SoftwareApplication",
+  "name": "Transcripta",
+  "applicationCategory": "BusinessApplication",
+  "operatingSystem": "Web browser",
+  "description": "Transcript creation software for secondary schools, with CSEC and CAPE grading built in.",
+  "areaServed": "JM",
+  "audience": { "@type": "Audience", "audienceType": "Secondary schools" }
+}
+</script>
+
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;0,6..72,600;1,6..72,400&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+
+<style>
+/* ---------------------------------------------------------------
+   Palette taken DIRECTLY from the actual app's own CSS (src/styles.css),
+   not designed independently. The previous version of this page used a
+   dark ink/gold "official document" palette that was internally coherent
+   but never actually matched the product it's advertising — the real app
+   is a bright, airy, violet/blue/pink world with soft pastel radial
+   gradients and white cards. A visitor clicking "Sign in" experienced a
+   jarring shift between two things that didn't read as the same product.
+   Every token below has a direct counterpart in src/styles.css by name,
+   on purpose — this page and the app should be able to trade screenshots.
+---------------------------------------------------------------- */
+:root{
+  --violet:   #8b7cf6;
+  --blue:     #6aa8ff;
+  --pink:     #f5a3d0;
+  --ink:      #332f4d;
+  --ink-soft: #635f7d;
+  --paper:    #ffffff;
+  --line:     #e8e4f5;
+  --panel:    #f4f1fd;
+  --shadow:    0 10px 34px rgba(139,124,246,0.16);
+  --shadow-sm: 0 3px 12px rgba(139,124,246,0.12);
+
+  /* Same pairing the app itself uses: Georgia-spirited serif for
+     headings (the app's own "Transcripta" wordmark and section titles
+     use Georgia directly), system sans for everything read at length. */
+  --display: "Newsreader", Georgia, serif;
+  --body:    -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --mono:    "IBM Plex Mono", ui-monospace, monospace;
+
+  --measure: 68ch;
+  --pad: clamp(20px, 5vw, 64px);
+}
+
+*{ box-sizing:border-box; }
+html{ scroll-behavior:smooth; }
+body{
+  margin:0;
+  /* The app's own signature background, reproduced exactly: three soft
+     pastel radial glows (blue, pink, lavender) over a near-white base.
+     This is the single biggest thing that makes the two surfaces feel
+     like the same product at a glance, before reading a word of copy. */
+  background:
+    radial-gradient(60vw 60vw at -5% -10%, #e6ecff 0%, transparent 60%),
+    radial-gradient(55vw 55vw at 105% 0%, #ffe8f6 0%, transparent 55%),
+    radial-gradient(70vw 70vw at 50% 110%, #eee6ff 0%, transparent 60%),
+    linear-gradient(180deg, #f7f6fd 0%, #f6f4fc 100%);
+  background-attachment:fixed;
+  color:var(--ink);
+  font-family:var(--body);
+  font-size:17px;
+  line-height:1.6;
+  -webkit-font-smoothing:antialiased;
+}
+
+/* quality floor: focus must always be visible for keyboard users */
+a:focus-visible, button:focus-visible{
+  outline:2px solid var(--violet);
+  outline-offset:3px;
+  border-radius:2px;
+}
+
+.wrap{ max-width:1120px; margin:0 auto; padding-inline:var(--pad); }
+
+/* --- shared type ------------------------------------------------ */
+.eyebrow{
+  font-family:var(--mono);
+  font-size:.72rem;
+  letter-spacing:.16em;
+  text-transform:uppercase;
+  color:var(--violet);
+  margin:0 0 14px;
+}
+h1,h2,h3{ font-family:var(--display); font-weight:500; line-height:1.12; margin:0; color:var(--ink); }
+h1{ font-size:clamp(2.4rem, 6vw, 4.1rem); letter-spacing:-.02em; }
+h2{ font-size:clamp(1.7rem, 3.4vw, 2.5rem); letter-spacing:-.015em; }
+h3{ font-size:1.12rem; font-weight:600; }
+p{ margin:0 0 1em; }
+.lede{ font-size:clamp(1.05rem,1.7vw,1.22rem); color:var(--ink-soft); max-width:52ch; }
+
+/* The one deliberate aesthetic risk on this page: the app's own signature
+   gradient, used as a text treatment rather than only a background. It
+   shows up exactly twice — the word "tool" in the hero headline, and
+   nowhere else — so it reads as a considered accent, not decoration
+   sprinkled everywhere. Matches the exact gradient src/styles.css uses
+   for its header bar and primary buttons. */
+.grad-text{
+  background:linear-gradient(120deg, var(--violet) 0%, var(--blue) 55%, var(--pink) 100%);
+  -webkit-background-clip:text; background-clip:text; color:transparent;
+  font-style:italic;
+}
+
+/* --- header ----------------------------------------------------- */
+.site-header{
+  position:sticky; top:0; z-index:50;
+  background:rgba(255,255,255,.78);
+  backdrop-filter:blur(10px);
+  border-bottom:1px solid var(--line);
+}
+.site-header .wrap{
+  display:flex; align-items:center; justify-content:space-between;
+  height:66px;
+}
+.brand{ display:flex; align-items:center; gap:10px; text-decoration:none; color:var(--ink); }
+.brand-mark{
+  width:26px; height:26px; border-radius:7px;
+  background:linear-gradient(135deg,var(--violet),var(--blue));
+  display:grid; place-items:center;
+  font-family:var(--display); font-size:15px; color:#fff;
+  box-shadow:var(--shadow-sm);
+}
+.brand-name{ font-family:var(--display); font-size:1.22rem; letter-spacing:-.01em; }
+.header-actions{ display:flex; align-items:center; gap:22px; }
+.header-link{ color:var(--ink-soft); text-decoration:none; font-size:.92rem; white-space:nowrap; }
+.header-link:hover{ color:var(--ink); }
+/* On a narrow screen the in-page links crowd the brand and the sign-in
+   button wraps onto two lines. Both destinations are reachable by
+   scrolling, so the links step aside rather than shrinking everything. */
+@media(max-width:620px){
+  .header-link{ display:none; }
+  .brand-name{ font-size:1.1rem; }
+}
+
+.btn{
+  display:inline-block; white-space:nowrap;
+  font-family:var(--body); font-size:.95rem; font-weight:600;
+  padding:11px 20px; border-radius:8px;
+  text-decoration:none; border:1px solid transparent;
+  transition:transform .15s ease, box-shadow .15s ease, background .15s ease;
+}
+/* Same treatment as the app's own .btn-gold — the gradient primary button
+   IS the app's visual signature, more than any single flat color is. */
+.btn-primary{
+  background:linear-gradient(120deg, var(--violet), var(--blue));
+  color:#fff; box-shadow:var(--shadow-sm);
+}
+.btn-primary:hover{ box-shadow:var(--shadow); transform:translateY(-1px); }
+.btn-quiet{ background:#fff; border-color:var(--line); color:var(--violet); }
+.btn-quiet:hover{ border-color:var(--violet); }
+
+/* --- hero ------------------------------------------------------- */
+.hero{ padding:clamp(56px,9vw,104px) 0 clamp(48px,7vw,88px); }
+.hero-grid{
+  display:grid; gap:clamp(36px,5vw,64px);
+  grid-template-columns:1fr;
+  align-items:center;
+}
+@media(min-width:940px){ .hero-grid{ grid-template-columns:1fr 1.02fr; } }
+.hero-actions{ display:flex; flex-wrap:wrap; gap:12px; margin-top:30px; }
+.hero-note{
+  font-family:var(--mono); font-size:.76rem; color:var(--ink-soft);
+  margin-top:20px; letter-spacing:.02em;
+}
+
+/* --- the document (signature element) ---------------------------
+   The page's one memorable thing: a real transcript that fills itself
+   in. Unchanged in concept — it's still the product's entire value in a
+   single motion, and still the actual artifact a school cares about, not
+   a screenshot of software. The document itself stays white paper with
+   dark ink text, because that's genuinely what a real transcript looks
+   like regardless of the page's own palette; what changed is the frame
+   around it and the crest, which now carries the app's own gradient
+   instead of an unrelated gold.
+------------------------------------------------------------------ */
+.doc-stage{ perspective:1400px; }
+.doc{
+  background:var(--paper);
+  color:#20203a;
+  border-radius:6px;
+  padding:26px 24px 30px;
+  box-shadow:0 30px 70px -28px rgba(139,124,246,.45), var(--shadow);
+  font-family:Georgia, "Times New Roman", serif;
+  transform:rotateY(-3deg) rotateX(1.5deg);
+  transform-origin:center;
+  border:1px solid var(--line);
+}
+.doc-head{ display:flex; align-items:center; gap:14px; border-bottom:2px solid var(--ink); padding-bottom:12px; }
+.doc-crest{
+  width:52px; height:52px; flex:none; border-radius:50%;
+  background:linear-gradient(135deg, var(--violet), var(--blue) 55%, var(--pink));
+  display:grid; place-items:center;
+  font-family:var(--display); color:#fff; font-size:.62rem; letter-spacing:.04em; font-weight:600;
+  box-shadow:inset 0 0 0 2px rgba(255,255,255,.35), var(--shadow-sm);
+}
+.doc-school{ font-family:var(--display); font-size:1.16rem; font-weight:600; letter-spacing:.01em; line-height:1.15; }
+.doc-sub{ font-size:.68rem; letter-spacing:.06em; text-transform:uppercase; color:var(--ink-soft); margin-top:3px; }
+
+.doc-meta{ width:100%; border-collapse:collapse; margin-top:12px; font-size:.72rem; }
+.doc-meta td{ border:1px solid var(--line); padding:5px 8px; font-style:italic; }
+.doc-meta .lbl{ font-style:normal; font-weight:700; }
+
+.doc-table{ width:100%; border-collapse:collapse; margin-top:11px; font-size:.72rem; }
+.doc-table th, .doc-table td{ border:1px solid var(--line); padding:5px 6px; text-align:center; }
+.doc-table th{ font-style:italic; font-weight:700; font-size:.66rem; }
+.doc-table td.subj{ text-align:left; font-style:italic; white-space:nowrap; }
+.doc-table td.grade{ font-weight:700; color:var(--violet); }
+.doc-sign{ display:flex; justify-content:space-between; margin-top:16px; font-size:.66rem; color:var(--ink-soft); }
+.doc-sign span{ border-top:1px solid var(--ink); padding-top:5px; min-width:34%; text-align:center; }
+
+/* fill-in animation: each part of the document arrives in the order a
+   person would actually produce it — letterhead, then the student,
+   then grades row by row */
+.reveal{ opacity:0; transform:translateY(6px); animation:settle .5s ease forwards; }
+@keyframes settle{ to{ opacity:1; transform:none; } }
+
+@media (prefers-reduced-motion: reduce){
+  html{ scroll-behavior:auto; }
+  .reveal{ animation:none; opacity:1; transform:none; }
+  .doc{ transform:none; }
+}
+
+/* --- generic section -------------------------------------------- */
+.section{ padding:clamp(56px,8vw,96px) 0; border-top:1px solid var(--line); }
+.section-head{ max-width:var(--measure); margin-bottom:44px; }
+.section-head p{ color:var(--ink-soft); }
+
+/* --- before / after --------------------------------------------- */
+.compare{ display:grid; gap:20px; grid-template-columns:1fr; }
+@media(min-width:760px){ .compare{ grid-template-columns:1fr 1fr; } }
+.card{
+  background:#fff;
+  border:1px solid var(--line);
+  border-radius:12px;
+  padding:26px;
+  box-shadow:var(--shadow-sm);
+}
+.card h3{ margin-bottom:14px; }
+.card ul{ margin:0; padding-left:1.1em; color:var(--ink-soft); }
+.card li{ margin-bottom:9px; }
+.card.now{ border-color:rgba(139,124,246,.35); box-shadow:var(--shadow); }
+.card.now h3{ color:var(--violet); }
+.card.then h3{ color:var(--ink-soft); }
+
+/* --- steps ------------------------------------------------------
+   Numbered because this genuinely IS a sequence — you cannot enter
+   grades before a template exists, and you cannot download before
+   grades are in. The numbers carry real information.
+------------------------------------------------------------------ */
+.steps{ display:grid; gap:26px; grid-template-columns:1fr; counter-reset:step; }
+@media(min-width:820px){ .steps{ grid-template-columns:repeat(3,1fr); } }
+.step{ border-top:2px solid; border-image:linear-gradient(90deg, var(--violet), var(--pink)) 1; padding-top:18px; }
+.step-n{
+  font-family:var(--mono); font-size:.72rem; color:var(--violet);
+  letter-spacing:.14em; display:block; margin-bottom:10px;
+}
+.step h3{ margin-bottom:10px; }
+.step p{ color:var(--ink-soft); margin:0; font-size:.95rem; }
+
+/* --- feature list ------------------------------------------------ */
+.features{ display:grid; gap:1px; background:var(--line); border:1px solid var(--line); border-radius:12px; overflow:hidden; }
+@media(min-width:760px){ .features{ grid-template-columns:1fr 1fr; } }
+.feature{ background:#fff; padding:24px 26px; }
+.feature h3{ margin-bottom:8px; font-size:1.02rem; }
+.feature p{ color:var(--ink-soft); font-size:.93rem; margin:0; }
+
+/* --- honesty panel ----------------------------------------------
+   Saying plainly what the tool does not do is unusual on a product
+   page, which is exactly why it earns trust with the audience that
+   matters here: a registrar deciding whether to rely on it for a
+   legal document.
+------------------------------------------------------------------ */
+.honest{
+  background:var(--panel);
+  border:1px solid var(--line);
+  border-left:3px solid var(--violet);
+  border-radius:10px;
+  padding:28px clamp(22px,3vw,34px);
+  max-width:var(--measure);
+}
+.honest h2{ font-size:1.5rem; margin-bottom:14px; }
+.honest ul{ margin:0; padding-left:1.1em; color:var(--ink-soft); }
+.honest li{ margin-bottom:10px; }
+
+/* --- contact ----------------------------------------------------- */
+.contact{ text-align:center; padding-bottom:clamp(70px,9vw,110px); }
+.contact h2{ margin-bottom:14px; }
+.contact p{ color:var(--ink-soft); max-width:46ch; margin-inline:auto; }
+.contact .hero-actions{ justify-content:center; }
+
+/* --- footer ------------------------------------------------------ */
+.site-footer{
+  border-top:1px solid var(--line);
+  padding:30px 0;
+  font-size:.85rem; color:var(--ink-soft);
+}
+.site-footer .wrap{ display:flex; flex-wrap:wrap; gap:14px; justify-content:space-between; }
+.site-footer a{ color:var(--ink-soft); }
+</style>
+</head>
+<body>
+
+<header class="site-header">
+  <div class="wrap">
+    <a class="brand" href="#top">
+      <span class="brand-mark" aria-hidden="true">T</span>
+      <span class="brand-name">Transcripta</span>
+    </a>
+    <nav class="header-actions">
+      <a class="header-link" href="#how">How it works</a>
+      <a class="header-link" href="#contact">Contact</a>
+      <!-- REPLACE with the live app URL -->
+      <a class="btn btn-quiet" href="https://app.transcriptaforschools.com/">Sign in</a>
+    </nav>
+  </div>
+</header>
+
+<main id="top">
+
+  <!-- ===================== HERO ===================== -->
+  <section class="hero">
+    <div class="wrap hero-grid">
+      <div>
+        <p class="eyebrow">For Jamaican secondary schools</p>
+        <h1>Your transcript template, turned into a <span class="grad-text">tool</span>.</h1>
+        <p class="lede">
+          Upload the Word transcript your school already uses. Transcripta fills it in —
+          same crest, same letterhead, same layout — and gives you back a finished
+          document, one student at a time.
+        </p>
+        <div class="hero-actions">
+          <a class="btn btn-primary" href="#contact">Ask about your school</a>
+          <a class="btn btn-quiet" href="#how">See how it works</a>
+        </div>
+        <p class="hero-note">CSEC &amp; CAPE grading built in · Your template, not ours</p>
+      </div>
+
+      <div class="doc-stage" aria-hidden="true">
+        <article class="doc" id="doc">
+          <div class="doc-head reveal" style="animation-delay:.15s">
+            <div class="doc-crest">CREST</div>
+            <div>
+              <div class="doc-school">York Castle High School</div>
+              <div class="doc-sub">Brown&rsquo;s Town, St. Ann, Jamaica</div>
+            </div>
+          </div>
+
+          <table class="doc-meta">
+            <tr class="reveal" style="animation-delay:.5s">
+              <td><span class="lbl">Student:</span> Alicia M. Bennett</td>
+              <td><span class="lbl">Date of Birth:</span> 04/11/2007</td>
+            </tr>
+            <tr class="reveal" style="animation-delay:.62s">
+              <td><span class="lbl">Entered:</span> September 2019</td>
+              <td><span class="lbl">Left:</span> July 2026</td>
+            </tr>
+          </table>
+
+          <table class="doc-table">
+            <thead>
+              <tr class="reveal" style="animation-delay:.78s">
+                <th style="text-align:left">Subject</th>
+                <th>G7</th><th>G8</th><th>G9</th><th>G10</th><th>G11</th><th>CSEC</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr class="reveal" style="animation-delay:.94s">
+                <td class="subj">Mathematics</td>
+                <td>72</td><td>78</td><td>81</td><td>84</td><td class="grade">88</td><td class="grade">I&ndash;A</td>
+              </tr>
+              <tr class="reveal" style="animation-delay:1.06s">
+                <td class="subj">English Language</td>
+                <td>80</td><td>79</td><td>85</td><td>86</td><td class="grade">89</td><td class="grade">I&ndash;A</td>
+              </tr>
+              <tr class="reveal" style="animation-delay:1.18s">
+                <td class="subj">Biology</td>
+                <td>&mdash;</td><td>&mdash;</td><td>74</td><td>77</td><td class="grade">82</td><td class="grade">II&ndash;B</td>
+              </tr>
+              <tr class="reveal" style="animation-delay:1.3s">
+                <td class="subj">Caribbean History</td>
+                <td>68</td><td>71</td><td>75</td><td>73</td><td class="grade">76</td><td class="grade">II&ndash;B</td>
+              </tr>
+              <tr class="reveal" style="animation-delay:1.42s">
+                <td class="subj">Information Technology</td>
+                <td>&mdash;</td><td>&mdash;</td><td>79</td><td>83</td><td class="grade">87</td><td class="grade">I&ndash;A</td>
+              </tr>
+            </tbody>
+          </table>
+
+          <div class="doc-sign reveal" style="animation-delay:1.6s">
+            <span>Principal</span>
+            <span>Date</span>
+          </div>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===================== THE JOB ===================== -->
+  <section class="section">
+    <div class="wrap">
+      <div class="section-head">
+        <p class="eyebrow">The job it replaces</p>
+        <h2>Transcripts are slow for a reason.</h2>
+        <p>
+          Every leaving student needs one, and every one is assembled by hand from
+          years of term reports. Transcripta does the assembling.
+        </p>
+      </div>
+
+      <div class="compare">
+        <div class="card then">
+          <h3>By hand</h3>
+          <ul>
+            <li>Open the Word template and retype the letterhead details every time</li>
+            <li>Pull five to seven years of term reports from the student&rsquo;s file</li>
+            <li>Compare Christmas against Summer for every subject, every year, and keep the higher grade</li>
+            <li>Convert CSEC and CAPE results into the school&rsquo;s pass codes by memory</li>
+            <li>Check the arithmetic on every GPA</li>
+          </ul>
+        </div>
+        <div class="card now">
+          <h3>With Transcripta</h3>
+          <ul>
+            <li>School details are already set — they came with your template</li>
+            <li>Enter the grades once, or bring a student in from a saved file</li>
+            <li>The higher of the two terms is chosen for you, subject by subject</li>
+            <li>Pass codes follow the rules your school actually uses</li>
+            <li>GPAs are calculated as you type</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===================== HOW ===================== -->
+  <section class="section" id="how">
+    <div class="wrap">
+      <div class="section-head">
+        <p class="eyebrow">How it works</p>
+        <h2>Three steps, and the first one happens once.</h2>
+      </div>
+
+      <div class="steps">
+        <div class="step">
+          <span class="step-n">Step 01 · once per school</span>
+          <h3>Upload your template</h3>
+          <p>
+            Send in the Word transcript your school already uses, with a few
+            placeholders typed where the student details go. Your crest, letterhead
+            and layout stay exactly as they are.
+          </p>
+        </div>
+        <div class="step">
+          <span class="step-n">Step 02 · per student</span>
+          <h3>Enter the grades</h3>
+          <p>
+            Type them in, or load a student you saved earlier. Year GPAs and pass
+            codes update as you go, so mistakes surface while you&rsquo;re still looking
+            at the page.
+          </p>
+        </div>
+        <div class="step">
+          <span class="step-n">Step 03 · per student</span>
+          <h3>Download the Word file</h3>
+          <p>
+            You get a .docx built from your own template — ready to check, sign and
+            print. Nothing about the document says it came from software.
+          </p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===================== FEATURES ===================== -->
+  <section class="section">
+    <div class="wrap">
+      <div class="section-head">
+        <p class="eyebrow">Built for how Jamaican schools actually work</p>
+        <h2>Details that matter locally.</h2>
+      </div>
+
+      <div class="features">
+        <div class="feature">
+          <h3>CSEC and CAPE, properly handled</h3>
+          <p>Grades one through five map to your school&rsquo;s own pass codes, and CAPE units are reported separately from CSEC subjects.</p>
+        </div>
+        <div class="feature">
+          <h3>Higher of the two terms</h3>
+          <p>Where a subject was taken in both Christmas and Summer, the better grade is kept — the comparison that eats the most time by hand.</p>
+        </div>
+        <div class="feature">
+          <h3>Your grading scale, not a default one</h3>
+          <p>Grade bands, GPA points and pass-code rules are set per school, so the numbers match what your reports already say.</p>
+        </div>
+        <div class="feature">
+          <h3>Grades 7 through 13</h3>
+          <p>Including sixth form, transfer students who joined partway through, and repeated years.</p>
+        </div>
+        <div class="feature">
+          <h3>More than one template</h3>
+          <p>Schools that use different transcript layouts for different purposes can keep several, each with its own settings.</p>
+        </div>
+        <div class="feature">
+          <h3>Works in the browser</h3>
+          <p>Nothing to install, and nothing that has to be kept updated on a school computer.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===================== HONESTY ===================== -->
+  <section class="section">
+    <div class="wrap">
+      <div class="honest">
+        <p class="eyebrow">Worth knowing before you ask</p>
+        <h2>What it doesn&rsquo;t do.</h2>
+        <ul>
+          <li>
+            <strong>It doesn&rsquo;t replace your school management system.</strong>
+            Transcripta produces transcripts. Attendance, timetabling and report cards
+            stay wherever they already live.
+          </li>
+          <li>
+            <strong>It won&rsquo;t read a photograph of a report card reliably.</strong>
+            There is an assistant that can try, and it flags anything it isn&rsquo;t sure
+            about rather than putting a guess on a transcript — but grades still need
+            a human eye before they&rsquo;re used.
+          </li>
+          <li>
+            <strong>It&rsquo;s early.</strong> Transcripta is in use at one school and is
+            looking for a second. If that&rsquo;s a problem for you, it&rsquo;s worth saying so
+            now rather than later.
+          </li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===================== CONTACT ===================== -->
+  <section class="section contact" id="contact">
+    <div class="wrap">
+      <p class="eyebrow">Get in touch</p>
+      <h2>Bring your school&rsquo;s template.</h2>
+      <p>
+        Send the transcript your school uses now and what your grading scale looks
+        like. The quickest way to find out whether this fits is to see your own
+        document come back filled in.
+      </p>
+      <div class="hero-actions">
+        <!-- REPLACE with a real address before publishing -->
+        <a class="btn btn-primary" href="mailto:REPLACE-ME@example.com?subject=Transcripta%20for%20our%20school">Email about your school</a>
+        <a class="btn btn-quiet" href="https://app.transcriptaforschools.com/">Sign in to Transcripta</a>
+      </div>
+    </div>
+  </section>
+
+</main>
+
+<footer class="site-footer">
+  <div class="wrap">
+    <span>Transcripta — transcript software for secondary schools in Jamaica.</span>
+    <span>Built in St. Ann, Jamaica.</span>
+  </div>
+</footer>
+
+</body>
+</html>

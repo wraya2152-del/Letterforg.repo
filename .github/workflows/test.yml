@@ -1,0 +1,46 @@
+name: Tests
+
+# Runs on every push and every pull request against main — this is what
+# makes the test suite actually mean something. Without this, "npm test
+# passes" only ever meant "it passed on my machine at some point."
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+    branches: [main]
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out the repo
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: "npm"
+
+      - name: Install dependencies
+        run: npm install
+
+      - name: Run unit tests
+        run: npm test
+
+      - name: Build (the e2e tests run against dist/, so this must come first)
+        run: npm run build
+
+      # Only Chromium is needed — these tests check layout, lifecycle and
+      # visibility behaviour, not cross-browser rendering differences.
+      - name: Install Chromium for the browser tests
+        run: npx playwright install --with-deps chromium
+
+      # The unit suites run pure logic against mocks. These run the real app
+      # in a real browser, and cover the class of bug the unit tests
+      # structurally cannot see: elements hidden inside the wrong container,
+      # click targets larger than they look, state that gets stuck across a
+      # dialog's lifecycle, and silent fallbacks that still look fine on
+      # screen. Every test in there maps to a bug that actually shipped.
+      - name: Run end-to-end browser tests
+        run: npm run test:e2e

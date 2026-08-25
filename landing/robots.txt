@@ -1,0 +1,7 @@
+# Everything on the marketing site is meant to be indexed.
+# The application itself lives on a separate subdomain
+# (app.transcriptaforschools.com) and isn't part of this site's crawl.
+User-agent: *
+Allow: /
+
+Sitemap: https://transcriptaforschools.com/sitemap.xml
