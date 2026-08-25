@@ -23,6 +23,7 @@ export default function TemplateWorkspace({ onSaved, onCancel, letterheads = [],
   const [error, setError] = useState(null);
   const [swappingLetterhead, setSwappingLetterhead] = useState(false);
   const [appliedLetterheadName, setAppliedLetterheadName] = useState(null);
+  const [rescanMessage, setRescanMessage] = useState(null);
 
   // Editing an existing template: load its saved bytes and reuse its saved
   // field/address-block tagging rather than re-detecting from scratch, so
@@ -110,6 +111,29 @@ export default function TemplateWorkspace({ onSaved, onCancel, letterheads = [],
         { id: uid(), type: "custom", label: "Field", pIndex, rIndex, originalText: text },
       ]);
     }
+  }
+
+  // Detection heuristics improve over time, but a saved template's fields
+  // are frozen at whatever was found when it was last tagged. Re-scanning
+  // picks up anything the current detector would catch that isn't already
+  // tagged — without touching or removing fields already there.
+  function handleRescan() {
+    const fresh = detectFields(model.paragraphs);
+    const keyOf = (f) => `${f.pIndex}-${f.rIndex}-${f.findText || ""}`;
+    const existingKeys = new Set(fields.map(keyOf));
+    const newOnes = fresh.filter((f) => !existingKeys.has(keyOf(f)));
+    if (newOnes.length > 0) {
+      setFields([...fields, ...newOnes]);
+    }
+    if (!addressBlock) {
+      const addrBlock = detectAddressBlock(model.paragraphs);
+      if (addrBlock) setAddressBlock(addrBlock);
+    }
+    setRescanMessage(
+      newOnes.length > 0
+        ? `Found ${newOnes.length} new field${newOnes.length > 1 ? "s" : ""}`
+        : "No new fields found — everything detectable is already tagged"
+    );
   }
 
   function relabelField(id, patch) {
@@ -240,6 +264,8 @@ export default function TemplateWorkspace({ onSaved, onCancel, letterheads = [],
           onRelabel={relabelField}
           onRemove={removeField}
           addressBlock={addressBlock}
+          onRescan={handleRescan}
+          rescanMessage={rescanMessage}
         />
       </div>
     </div>

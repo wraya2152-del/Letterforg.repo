@@ -90,6 +90,33 @@ function alignFromJc(val) {
   return "left";
 }
 
+const TWIPS_PER_PX = 15; // 1440 twips/inch, 96px/inch
+
+/** Reads a paragraph's real spacing-before/after and line-height so the preview doesn't guess. */
+function spacingFromPPr(pPr) {
+  const spacing = pPr && qDirect(pPr, "spacing")[0];
+  if (!spacing) return { beforePx: null, afterPx: null, lineHeight: null };
+
+  const beforeAttr = spacing.getAttribute("w:before");
+  const afterAttr = spacing.getAttribute("w:after");
+  const beforePx = beforeAttr ? Math.round(parseInt(beforeAttr, 10) / TWIPS_PER_PX) : null;
+  const afterPx = afterAttr ? Math.round(parseInt(afterAttr, 10) / TWIPS_PER_PX) : null;
+
+  let lineHeight = null;
+  const lineAttr = spacing.getAttribute("w:line");
+  const lineRule = spacing.getAttribute("w:lineRule");
+  if (lineAttr) {
+    const lineVal = parseInt(lineAttr, 10);
+    if (lineRule === "exact" || lineRule === "atLeast") {
+      lineHeight = `${Math.round(lineVal / TWIPS_PER_PX)}px`;
+    } else {
+      // "auto" (the common case): value is in 240ths of a single line.
+      lineHeight = lineVal / 240;
+    }
+  }
+  return { beforePx, afterPx, lineHeight };
+}
+
 /**
  * Rebuilds the paragraphs array (pIndex/runs/node refs) by walking the
  * current state of an xmlDoc. Used both by parseDocx (first parse) and
@@ -107,6 +134,7 @@ function deriveParagraphs(xmlDoc) {
     const pPr = qDirect(pNode, "pPr")[0];
     const jc = pPr && qDirect(pPr, "jc")[0];
     const align = alignFromJc(jc && jc.getAttribute("w:val"));
+    const { beforePx, afterPx, lineHeight } = spacingFromPPr(pPr);
 
     const runNodes = runsInParagraph(pNode);
     const runs = runNodes
@@ -164,7 +192,7 @@ function deriveParagraphs(xmlDoc) {
         return null; // tab/break-only runs etc.
       })
       .filter(Boolean);
-    return { pIndex, runs, isEmpty: runs.length === 0, node: pNode, align };
+    return { pIndex, runs, isEmpty: runs.length === 0, node: pNode, align, beforePx, afterPx, lineHeight };
   });
 }
 

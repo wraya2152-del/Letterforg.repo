@@ -22,14 +22,14 @@ export default function LetterPreviewModal({
 
         <div className="p-8 overflow-y-auto bg-paper">
           <div
-            className="bg-white border border-line rounded-xl shadow-card p-10 font-serif leading-snug text-ink mx-auto"
+            className="bg-white border border-line rounded-xl shadow-card p-10 font-serif text-ink mx-auto"
             style={contentWidthPx ? { maxWidth: contentWidthPx + 80 } : undefined}
           >
             {paragraphs.map((p) => {
               const hasContent = p.runs.some((r) => r.type === "image" || r.text.trim());
               if (!hasContent) return <div key={p.pIndex} className="h-3" />;
               return (
-                <p key={p.pIndex} className="mb-1" style={paragraphStyle(p)}>
+                <p key={p.pIndex} style={paragraphStyle(p)}>
                   {p.runs.map((run) => {
                     if (run.type === "image") {
                       return run.dataUrl ? (

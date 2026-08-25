@@ -51,14 +51,18 @@ never affected by this — it always has the real font.
 
 Two easy mistakes to make with reused templates: a letter generated today still showing the date
 from whenever the template was first uploaded, or a student's grade staying whatever the original
-template happened to say. Two things address that:
+template happened to say. A few things address that:
 
+- **Grade detection now catches a grade mentioned mid-sentence**, not just when it's alone on its
+  own line — e.g. "...is presently a grade 7 student..." now becomes its own editable field
+  without disturbing the rest of the sentence, the same trick already used for a repeated name.
+  If a letter mentions grade twice with different values (current grade, grade being promoted
+  to), both become separate, independently editable fields.
 - **Any "Date" field (not Date of Birth) auto-fills with today's actual date** when you open the
   fill-in form — still fully editable if you need a different date.
-- **Templates missing a Date or Grade field show a warning badge** on their card in the Templates
-  list ("Missing Grade field — edit to add"), since those two are easy for auto-detection to miss
-  (a grade mentioned mid-sentence in plain prose, for instance, isn't reliably auto-tagged). Click
-  "Edit fields" on the card to go tag the missing one directly in the letter.
+- **Templates missing a Date or Grade field entirely show a warning badge** on their card in the
+  Templates list ("Missing Grade field — edit to add"), for the rarer case where a letter doesn't
+  mention grade in a detectable way at all. Click "Edit fields" on the card to go tag it directly.
 - **Grade detection now catches mentions embedded mid-sentence**, not just isolated short lines —
   "...is presently a grade 7 student..." now becomes an editable field even though "grade 7" is
   just a few words inside a much longer sentence, the same trick already used for repeated names.
@@ -67,6 +71,16 @@ template happened to say. Two things address that:
   downloaded file was always correct, but the preview was reading from a stale copy of the text
   that never got updated. Verified by editing a name and grade, previewing, and confirming both
   show up correctly in the rendered letter.
+- **Preview spacing now reflects the document's real paragraph spacing and line-height** instead
+  of a fixed tight default — previously everything looked cramped together regardless of what the
+  actual document specified; now it reads the real `w:spacing` values per paragraph.
+- **"Re-scan" for existing templates.** Detection heuristics improve over time, but a saved
+  template's fields are frozen at whatever was found when it was last tagged — so templates
+  created before a detection improvement (like the grade fix above) don't automatically benefit.
+  Open "Edit fields" on any template and click **Re-scan** in the top-right of the fields panel to
+  check the letter again with the current detector; anything new gets added without touching or
+  removing fields you've already tagged. Do this once per existing template after an update like
+  this one to clear its "missing field" warning.
 
 ## Address Book
 

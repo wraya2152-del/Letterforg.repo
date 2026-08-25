@@ -1,17 +1,38 @@
-import { X, Tag } from "lucide-react";
+import { X, Tag, ScanSearch } from "lucide-react";
 
 const TYPE_OPTIONS = ["name", "date", "amount", "grade", "address", "custom"];
 
-export default function FieldPanel({ fields, onRelabel, onRemove, onAdd, addressBlock }) {
+export default function FieldPanel({
+  fields,
+  onRelabel,
+  onRemove,
+  onAdd,
+  addressBlock,
+  onRescan,
+  rescanMessage,
+}) {
   const visible = fields.filter((f) => f.type !== "name-echo");
   const echoCountFor = (id) => fields.filter((f) => f.echoOf === id).length;
   return (
     <div className="bg-white border border-line rounded-xl shadow-card p-5 sticky top-6">
-      <h3 className="text-sm font-semibold text-ink mb-1">Fields to fill in</h3>
-      <p className="text-xs text-muted mb-4">
+      <div className="flex items-center justify-between gap-2 mb-1">
+        <h3 className="text-sm font-semibold text-ink">Fields to fill in</h3>
+        {onRescan && (
+          <button
+            onClick={onRescan}
+            className="flex items-center gap-1 text-[11px] text-accent hover:text-accent/80 shrink-0"
+            title="Check the letter again for fields the current detector would catch"
+          >
+            <ScanSearch size={12} /> Re-scan
+          </button>
+        )}
+      </div>
+      <p className="text-xs text-muted mb-1">
         Click any word in the letter to tag or untag it as a field. Give each one a clear
         label — that's what shows on the fill-in form.
       </p>
+      {rescanMessage && <p className="text-xs text-accent mb-3">{rescanMessage}</p>}
+      {!rescanMessage && <div className="mb-4" />}
 
       {addressBlock && (
         <div className="mb-4 p-3 rounded-lg bg-amber-50 border border-amber-200/70">

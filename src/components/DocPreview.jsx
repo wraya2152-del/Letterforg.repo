@@ -5,7 +5,7 @@ export default function DocPreview({ paragraphs, fields, onRunClick, addressBloc
 
   return (
     <div
-      className="bg-white border border-line rounded-xl shadow-card p-10 font-serif leading-snug text-ink max-h-[70vh] overflow-y-auto mx-auto"
+      className="bg-white border border-line rounded-xl shadow-card p-10 font-serif text-ink max-h-[70vh] overflow-y-auto mx-auto"
       style={contentWidthPx ? { maxWidth: contentWidthPx + 80 } : undefined}
     >
       {paragraphs.map((p) => {
@@ -16,7 +16,7 @@ export default function DocPreview({ paragraphs, fields, onRunClick, addressBloc
         return (
           <p
             key={p.pIndex}
-            className={`mb-1 ${inAddressBlock ? "bg-amber-50/60 -mx-2 px-2 rounded" : ""}`}
+            className={`${inAddressBlock ? "bg-amber-50/60 -mx-2 px-2 rounded" : ""}`}
             style={paragraphStyle(p)}
           >
             {p.runs.map((run) => {
