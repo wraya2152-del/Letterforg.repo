@@ -7,6 +7,7 @@ import {
   applyLetterhead,
   generateDocx,
   resolveImages,
+  placeholderFor,
 } from "../lib/docxEngine";
 import { saveDocxBlob, loadDocxBlob, loadLetterheadRecord, uid } from "../lib/storage";
 import DocPreview from "./DocPreview";
@@ -134,6 +135,67 @@ export default function TemplateWorkspace({ onSaved, onCancel, letterheads = [],
         ? `Found ${newOnes.length} new field${newOnes.length > 1 ? "s" : ""}`
         : "No new fields found — everything detectable is already tagged"
     );
+  }
+
+  // Replaces every tagged field's real text in the saved file with a
+  // bracketed placeholder ("[Date]", "[Name]"...) so a template built from
+  // one real letter doesn't quietly keep showing that student's actual
+  // information if a field gets left unfilled later.
+  async function handleClearData() {
+    if (!model) return;
+    const primary = fields.filter((f) => f.type !== "name-echo");
+    if (primary.length === 0) {
+      setRescanMessage(null);
+      setError("No fields are tagged yet — tag fields first, then clear their real data.");
+      return;
+    }
+    const ok = window.confirm(
+      "Replace every tagged field's text with a placeholder like \"[Name]\" in the saved file? " +
+        "You can always re-upload the original document again if you need the real data back."
+    );
+    if (!ok) return;
+
+    setError(null);
+    try {
+      const echoes = fields.filter((f) => f.type === "name-echo");
+      const placeholderById = {};
+      const edits = primary.map((f) => {
+        const placeholder = placeholderFor(f);
+        placeholderById[f.id] = placeholder;
+        return f.findText
+          ? { pIndex: f.pIndex, rIndex: f.rIndex, findText: f.findText, value: placeholder }
+          : { pIndex: f.pIndex, rIndex: f.rIndex, value: placeholder };
+      });
+      echoes.forEach((echo) => {
+        const placeholder = placeholderById[echo.echoOf] || `[${echo.label}]`;
+        edits.push({
+          pIndex: echo.pIndex,
+          rIndex: echo.rIndex,
+          findText: echo.findText,
+          value: placeholder,
+        });
+      });
+
+      const blob = await generateDocx(model, edits);
+      const newBuf = await blob.arrayBuffer();
+      const reparsed = await parseDocx(newBuf);
+      await resolveImages(reparsed);
+
+      setModel(reparsed);
+      setArrayBuffer(newBuf);
+      setFields(
+        fields.map((f) => ({
+          ...f,
+          originalText:
+            f.type === "name-echo"
+              ? placeholderById[f.echoOf] || f.originalText
+              : placeholderById[f.id] || f.originalText,
+        }))
+      );
+      setRescanMessage("Real data cleared — fields now show placeholders like \"[Name]\".");
+    } catch (e) {
+      setError(e.message || "Couldn't clear the template's data.");
+    }
   }
 
   function relabelField(id, patch) {
@@ -266,6 +328,7 @@ export default function TemplateWorkspace({ onSaved, onCancel, letterheads = [],
           addressBlock={addressBlock}
           onRescan={handleRescan}
           rescanMessage={rescanMessage}
+          onClearData={handleClearData}
         />
       </div>
     </div>

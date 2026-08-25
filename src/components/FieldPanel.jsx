@@ -1,4 +1,4 @@
-import { X, Tag, ScanSearch } from "lucide-react";
+import { X, Tag, ScanSearch, Eraser } from "lucide-react";
 
 const TYPE_OPTIONS = ["name", "date", "amount", "grade", "address", "custom"];
 
@@ -10,6 +10,7 @@ export default function FieldPanel({
   addressBlock,
   onRescan,
   rescanMessage,
+  onClearData,
 }) {
   const visible = fields.filter((f) => f.type !== "name-echo");
   const echoCountFor = (id) => fields.filter((f) => f.echoOf === id).length;
@@ -31,6 +32,15 @@ export default function FieldPanel({
         Click any word in the letter to tag or untag it as a field. Give each one a clear
         label — that's what shows on the fill-in form.
       </p>
+      {onClearData && (
+        <button
+          onClick={onClearData}
+          className="flex items-center gap-1 text-[11px] text-muted hover:text-red-600 mb-3"
+          title='Replace every tagged field&rsquo;s text with a placeholder like "[Name]" in the saved file'
+        >
+          <Eraser size={11} /> Clear real data → placeholders
+        </button>
+      )}
       {rescanMessage && <p className="text-xs text-accent mb-3">{rescanMessage}</p>}
       {!rescanMessage && <div className="mb-4" />}
 

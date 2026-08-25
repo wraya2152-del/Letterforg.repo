@@ -7,6 +7,7 @@ import AddressBook from "./components/AddressBook";
 import LetterheadLibrary from "./components/LetterheadLibrary";
 import LetterheadCapture from "./components/LetterheadCapture";
 import LetterPreviewModal from "./components/LetterPreviewModal";
+import BackupPanel from "./components/BackupPanel";
 import { parseDocx, resolveImages } from "./lib/docxEngine";
 import {
   loadTemplates,
@@ -97,6 +98,12 @@ export default function App() {
     setLetterheads(letterheads.filter((l) => l.id !== id));
   }
 
+  function handleImported(result) {
+    setTemplates(result.templates);
+    setAddresses(result.addresses);
+    setLetterheads(result.letterheads);
+  }
+
   return (
     <div className="flex h-screen bg-paper">
       <aside className="w-56 border-r border-line flex flex-col shrink-0">
@@ -132,6 +139,7 @@ export default function App() {
         <div className="px-5 py-4 text-[11px] text-muted border-t border-line">
           Everything stays in this browser — nothing is uploaded anywhere.
         </div>
+        <BackupPanel onImported={handleImported} />
       </aside>
 
       <main className="flex-1 overflow-y-auto px-10 py-8">

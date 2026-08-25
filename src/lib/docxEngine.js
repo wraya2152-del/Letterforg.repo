@@ -529,6 +529,17 @@ export function findMissingStandardFields(fields) {
 }
 
 /**
+ * A bracketed placeholder for a field, used to strip real student data out
+ * of a template's underlying file (e.g. "[Date]", "[Grade 1]") so a
+ * forgotten/unfilled field is obviously wrong in the output rather than
+ * silently showing whoever's real information the template happened to be
+ * made from.
+ */
+export function placeholderFor(field) {
+  return `[${field.label || "Fill in"}]`;
+}
+
+/**
  * Finds the contiguous run of paragraphs between the first date-looking
  * paragraph and the first "Dear ..." salutation paragraph — this is the
  * recipient address block in every sample letter.

@@ -82,6 +82,25 @@ template happened to say. A few things address that:
   removing fields you've already tagged. Do this once per existing template after an update like
   this one to clear its "missing field" warning.
 
+## Backup, restore, and clearing real data
+
+- **Export/Import** — in the sidebar, under "Backup." Export bundles everything (templates,
+  letterheads, and their actual files/images, plus the address book) into one JSON file you
+  download. Import reads that file back in, always under fresh IDs so it never overwrites
+  anything already in the browser — safe to import into an empty browser (restore) or an existing
+  one (merge). Do this regularly, and definitely before switching computers or clearing browser
+  data — there's no other copy of this data anywhere.
+- **"Clear real data → placeholders"** — in the field-tagging screen, next to Re-scan. A template
+  is often built by uploading one real student's actual letter, which means the saved file still
+  has that student's real name, date, and grade sitting in it under the hood — even though the
+  fill-in form lets you type over them. This button replaces every tagged field's text in the
+  *saved file* with an obvious placeholder like `[Name]` or `[Date]`, so if a field ever gets left
+  unfilled when generating a letter, the output is obviously incomplete rather than silently
+  showing a different student's real information. The recipient address block is left as-is,
+  since that's handled separately through the address book at generation time. This changes the
+  saved template's underlying content — re-upload the original file if you ever need the real
+  data back in that template.
+
 ## Address Book
 
 Recurring recipients (the PATH Officer, an embassy, an MP, the Ministry) are saved once and
