@@ -59,6 +59,14 @@ template happened to say. Two things address that:
   list ("Missing Grade field — edit to add"), since those two are easy for auto-detection to miss
   (a grade mentioned mid-sentence in plain prose, for instance, isn't reliably auto-tagged). Click
   "Edit fields" on the card to go tag the missing one directly in the letter.
+- **Grade detection now catches mentions embedded mid-sentence**, not just isolated short lines —
+  "...is presently a grade 7 student..." now becomes an editable field even though "grade 7" is
+  just a few words inside a much longer sentence, the same trick already used for repeated names.
+- **Preview now actually reflects your edits.** Fixed a real bug where the preview modal was
+  rendering the template's original text even after you'd typed changes into the form — the
+  downloaded file was always correct, but the preview was reading from a stale copy of the text
+  that never got updated. Verified by editing a name and grade, previewing, and confirming both
+  show up correctly in the rendered letter.
 
 ## Address Book
 

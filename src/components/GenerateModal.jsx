@@ -38,11 +38,15 @@ export default function GenerateModal({ template, addresses, onClose }) {
   }
 
   function buildEdits(model) {
-    const edits = primaryFields.map((f) => ({
-      pIndex: f.pIndex,
-      rIndex: f.rIndex,
-      value: values[f.id] ?? f.originalText,
-    }));
+    const edits = primaryFields.map((f) => {
+      const value = values[f.id] ?? f.originalText;
+      // A field can itself be a substring match within a longer run (e.g.
+      // "grade 7" embedded mid-sentence) rather than the whole run — same
+      // mechanism as the name-echo linking below.
+      return f.findText
+        ? { pIndex: f.pIndex, rIndex: f.rIndex, findText: f.findText, value }
+        : { pIndex: f.pIndex, rIndex: f.rIndex, value };
+    });
 
     // Propagate each primary field's new value to every linked echo
     // (same name mentioned elsewhere in plain prose) via substring replace.

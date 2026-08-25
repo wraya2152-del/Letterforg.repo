@@ -286,6 +286,7 @@ const BOILERPLATE = [
   "yours respectfully",
   "yours truly",
   "dear sir/madam",
+  "total",
 ];
 
 function isBoilerplate(text) {
@@ -370,8 +371,30 @@ export function detectFields(paragraphs) {
         suggestions.push(mkField(counter++, "date", "Date of Birth", run));
         return;
       }
-      if (GRADE_RE.test(text) && trimmed.length < 40) {
-        suggestions.push(mkField(counter++, "grade", "Grade", run));
+      // Grade mentions: unlike date/amount, a grade is often written
+      // mid-sentence in plain prose ("...is presently a grade 7 student
+      // at..."), so a strict short-run-only check would miss it entirely.
+      // Short/isolated matches still just tag the whole run (simple case);
+      // matches embedded in a longer sentence get tagged as a substring
+      // field instead, so only that word becomes editable and the rest of
+      // the sentence is left alone — same trick used for repeated names.
+      if (GRADE_RE.test(text)) {
+        if (trimmed.length < 40) {
+          suggestions.push(mkField(counter++, "grade", "Grade", run));
+        } else {
+          const matches = [...text.matchAll(new RegExp(GRADE_RE.source, "gi"))];
+          matches.forEach((m, i) => {
+            suggestions.push({
+              id: `f${counter++}`,
+              type: "grade",
+              label: matches.length > 1 ? `Grade ${i + 1}` : "Grade",
+              pIndex,
+              rIndex: run.rIndex,
+              originalText: m[0],
+              findText: m[0],
+            });
+          });
+        }
         return;
       }
       // Bold or underlined standalone text that isn't boilerplate is very
@@ -399,7 +422,12 @@ export function detectFields(paragraphs) {
   // echoes as substring matches within other runs and link them to the
   // primary field so editing one value updates every mention on export.
   const nameFields = suggestions.filter((f) => f.type === "name" && f.originalText.trim().length > 4);
-  const usedKeys = new Set(suggestions.map((f) => `${f.pIndex}-${f.rIndex}`));
+  // Only whole-run suggestions make a run unavailable for further scanning —
+  // substring-based ones (like an embedded "grade 7") can coexist with a
+  // name echo in that same run, since they're different substrings of it.
+  const usedKeys = new Set(
+    suggestions.filter((f) => !f.findText).map((f) => `${f.pIndex}-${f.rIndex}`)
+  );
 
   paragraphs.forEach(({ pIndex, runs }) => {
     if (dearIdx !== -1 && pIndex <= dearIdx) return;
@@ -516,8 +544,10 @@ export function applyEditsToModel({ paragraphs }, edits) {
       // Put all the new text on the first run, blank the rest — used for
       // address-block lines where a paragraph's exact run split doesn't matter.
       para.runs.forEach((run, i) => {
-        run.node.textContent = i === 0 ? edit.value : "";
+        const newText = i === 0 ? edit.value : "";
+        run.node.textContent = newText;
         run.node.setAttribute("xml:space", "preserve");
+        run.text = newText; // keep the plain-JS copy in sync — this is what preview rendering reads
       });
     } else if (edit.findText) {
       // Substring replace within a run that also contains other static
@@ -525,13 +555,16 @@ export function applyEditsToModel({ paragraphs }, edits) {
       // changes, the rest of the sentence is untouched.
       const run = para.runs.find((r) => r.rIndex === edit.rIndex);
       if (!run) continue;
-      run.node.textContent = run.node.textContent.split(edit.findText).join(edit.value);
+      const newText = run.node.textContent.split(edit.findText).join(edit.value);
+      run.node.textContent = newText;
       run.node.setAttribute("xml:space", "preserve");
+      run.text = newText;
     } else {
       const run = para.runs.find((r) => r.rIndex === edit.rIndex);
       if (!run) continue;
       run.node.textContent = edit.value;
       run.node.setAttribute("xml:space", "preserve");
+      run.text = edit.value;
     }
   }
 }
