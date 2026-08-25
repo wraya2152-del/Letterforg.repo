@@ -441,6 +441,38 @@ function mkField(id, type, label, run) {
 }
 
 /**
+ * True for a "date" field that represents the letter's own date line — as
+ * opposed to a Date of Birth field, which also has type "date" but should
+ * never be auto-filled with today's date.
+ */
+export function isLetterDateField(field) {
+  return field.type === "date" && !/birth/i.test(field.label || "");
+}
+
+/** Today's date formatted the way these letters write dates, e.g. "August 25, 2026". */
+export function todayFormatted() {
+  return new Date().toLocaleDateString("en-US", {
+    month: "long",
+    day: "numeric",
+    year: "numeric",
+  });
+}
+
+/**
+ * Checks a saved template's fields for the two easy-to-miss ones that
+ * cause real mistakes if absent: a letter-date field (so every letter
+ * doesn't silently keep the original upload's date) and a grade field (so
+ * a student's grade doesn't stay whatever the template happened to say).
+ * Returns the list of missing labels, e.g. ["Date", "Grade"].
+ */
+export function findMissingStandardFields(fields) {
+  const missing = [];
+  if (!fields.some((f) => isLetterDateField(f))) missing.push("Date");
+  if (!fields.some((f) => f.type === "grade")) missing.push("Grade");
+  return missing;
+}
+
+/**
  * Finds the contiguous run of paragraphs between the first date-looking
  * paragraph and the first "Dear ..." salutation paragraph — this is the
  * recipient address block in every sample letter.

@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { X, Download, BookUser, Eye } from "lucide-react";
-import { parseDocx, generateDocx, applyEditsToModel, resolveImages } from "../lib/docxEngine";
+import { parseDocx, generateDocx, applyEditsToModel, resolveImages, isLetterDateField, todayFormatted } from "../lib/docxEngine";
 import { loadDocxBlob } from "../lib/storage";
 import LetterPreviewModal from "./LetterPreviewModal";
 
@@ -19,7 +19,10 @@ export default function GenerateModal({ template, addresses, onClose }) {
   useEffect(() => {
     const init = {};
     primaryFields.forEach((f) => {
-      init[f.id] = f.originalText;
+      // Default the letter's own date to today rather than whatever date
+      // happened to be in the letter when it was first uploaded — a stale
+      // date is an easy, easy-to-miss mistake otherwise. Still editable.
+      init[f.id] = isLetterDateField(f) ? todayFormatted() : f.originalText;
     });
     setValues(init);
     // eslint-disable-next-line react-hooks/exhaustive-deps

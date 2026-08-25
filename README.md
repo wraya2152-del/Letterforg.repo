@@ -1,0 +1,141 @@
+# Letterforg
+
+A browser-based tool for reusing York Castle letter templates — reference letters, embassy
+letters, PATH/PEP letters, status letters, etc. Upload a letter once, tag the parts that change
+(names, dates, amounts, the recipient), then fill and export a new one for each student in
+seconds. Formatting, letterhead, and layout are never touched — only the tagged text changes.
+
+Everything runs locally in your browser. Nothing is uploaded anywhere; templates and your
+address book live in this browser's storage (IndexedDB + localStorage).
+
+## Running it
+
+```
+npm install
+npm run dev
+```
+
+Then open the printed local URL. For a deployable build: `npm run build` (outputs to `dist/`).
+
+## How it works
+
+1. **Upload a template** — drop in a `.docx` letter. The tool auto-detects likely fields: bold
+   or underlined names/subject lines, dates, dollar amounts, grade levels, and (if present) the
+   recipient address block between the date and "Dear ...".
+2. **Confirm the fields** — click any word in the preview to tag or untag it, relabel anything,
+   and adjust the type. If a name also appears again in plain prose elsewhere in the letter, the
+   tool links it automatically so one edit updates both.
+3. **Save the template** — it's now in your library, reusable for every future letter of that
+   kind.
+4. **Use a template** — pick it, fill in the field values (or pick a recipient from your Address
+   Book), preview it if you want a look first, and export. The download is the original `.docx`,
+   byte-for-byte, with only the tagged text swapped.
+
+Each saved template card also has:
+- **Rename** (pencil icon next to the name) — edit in place, no need to re-upload.
+- **Preview** (eye icon) — see the template as-is, before deciding to use it.
+- **Edit fields** (pencil icon on the card) — reopens the tagging screen for that template, with
+  its existing fields/labels loaded, so you can add, remove, or relabel fields without starting
+  over. Saving updates the template in place.
+
+And in the fill-in form (Generate), a **Preview** button next to Generate & Download shows the
+letter with your values filled in — including the crest/logo image, real font sizes, and real
+alignment (previews now read actual size/color/font/alignment from the document, and size the
+preview to the document's real page width so line-wrapping matches Word closely). The one
+unavoidable gap: decorative custom fonts (e.g. a script font for a letterhead title) don't exist
+in a browser, so the preview substitutes a similar font — sizing and alignment stay accurate, but
+that one line's exact wrap point can differ slightly from Word. The downloaded `.docx` itself is
+never affected by this — it always has the real font.
+
+## Date and grade safeguards
+
+Two easy mistakes to make with reused templates: a letter generated today still showing the date
+from whenever the template was first uploaded, or a student's grade staying whatever the original
+template happened to say. Two things address that:
+
+- **Any "Date" field (not Date of Birth) auto-fills with today's actual date** when you open the
+  fill-in form — still fully editable if you need a different date.
+- **Templates missing a Date or Grade field show a warning badge** on their card in the Templates
+  list ("Missing Grade field — edit to add"), since those two are easy for auto-detection to miss
+  (a grade mentioned mid-sentence in plain prose, for instance, isn't reliably auto-tagged). Click
+  "Edit fields" on the card to go tag the missing one directly in the letter.
+
+## Address Book
+
+Recurring recipients (the PATH Officer, an embassy, an MP, the Ministry) are saved once and
+picked from a dropdown when filling a letter that has a detected address block — or you can
+still type a one-off recipient by hand.
+
+## Letterheads
+
+A separate library for the crest/school-identity block itself. Capture one from any letter
+that already has it — click through the paragraphs to mark where the letterhead ends (a
+sensible default is pre-selected), give it a name, save. This carries over the embedded crest
+image and its exact formatting, not just the text.
+
+To use a saved letterhead, upload a template as usual — a "Letterhead" dropdown appears above
+the field-tagging screen letting you swap in any saved one before you start tagging fields
+(swapping shifts paragraph positions, so fields are re-detected fresh after a swap). The
+target letter's own date, recipient address, and body are left untouched — only the crest/header
+block at the very top is replaced.
+
+## Known limitations (v1)
+
+- **Auto-detection is a starting point, not gospel.** Bold/underlined text used for genuine
+  emphasis (not as a name marker) can get flagged — just click it to untag. Conversely, plain
+  (non-bold) variable text won't be auto-suggested; click it manually to tag it.
+- **Table-based documents** (like a roster/acceptance list, as opposed to a letter) aren't a
+  good fit for this tool — field detection assumes prose paragraphs, not spreadsheet-style rows.
+- **Letterhead capture only handles inline images.** The crest/logo needs to be an embedded
+  picture in the letterhead paragraphs (the normal case) — a background watermark or a header/
+  footer-section image wouldn't be picked up by the current extractor.
+- **Storage is per-browser.** Templates, the address book, and letterheads live in this browser's
+  synced anywhere. Clearing browser data would clear them — worth knowing before that happens,
+  not after.
+
+## Project structure
+
+```
+src/
+  lib/
+    docxEngine.js   — parses/generates the .docx, field detection, letterhead extract/apply,
+                       image resolution, and real page-width/font/alignment extraction for previews
+    runStyle.js     — shared CSS style derivation from a run's real size/color/font/alignment
+    storage.js      — IndexedDB (template + letterhead binaries) + localStorage (metadata)
+  components/
+    TemplateWorkspace.jsx  — upload + tag-fields screen
+    DocPreview.jsx          — clickable letter preview
+    FieldPanel.jsx          — field list / relabeling
+    TemplateLibrary.jsx     — saved templates grid (rename, preview, edit, use, delete)
+    GenerateModal.jsx       — fill-in form + preview + export
+    LetterPreviewModal.jsx  — shared read-only letter preview (templates & filled-in letters)
+    AddressBook.jsx         — recipient CRUD
+    LetterheadLibrary.jsx   — saved letterheads grid
+    LetterheadCapture.jsx   — upload + boundary-picker + save flow
+scripts/
+  test-detect.mjs     — npm run test:detect — runs field detection against samples/*.docx and
+                         prints what it finds, useful when tuning the heuristics
+  test-generate.mjs   — npm run test:generate — end-to-end parse -> edit -> export -> re-verify
+  test-address.mjs    — same, for the address-block replacement path
+  test-letterhead.mjs — npm run test:letterhead — captures a letterhead from one sample and
+                         applies it to a different one, verifying the swapped doc still parses,
+                         fields/address re-detect correctly, and nothing else moved
+```
+
+## A note on how the engine handles Word's XML
+
+Word doesn't always store a run of visible text as a single `<w:r>` element — spell-check and
+revision markers fragment it, and Word wraps text it "recognizes" (addresses, phone numbers) in
+`<w:smartTag>`. The engine merges adjacent same-formatted runs back together and walks the full
+paragraph subtree (not just direct children) so nothing wrapped in a smart tag gets silently
+dropped. This was a real bug caught during testing — worth knowing if you extend the detection
+logic later: always test detection AND a full generate-and-render round trip against a real
+sample before trusting a heuristic change.
+
+One more gotcha, hit while building the letterhead library: serializing a single paragraph in
+isolation (`XMLSerializer.serializeToString(someParagraphNode)`) can rename namespace prefixes —
+`r:embed="rId7"` came out as `ns1:embed="rId7"` once captured standalone. Remapping relationship
+IDs by string-matching `r:embed="..."` silently found nothing. Fixed by remapping via namespace-
+aware DOM attribute access (`getAttributeNodeNS`) after parsing, instead of string matching
+before parsing. Same lesson applies anywhere else this codebase manipulates a paragraph pulled
+out of its original document context.

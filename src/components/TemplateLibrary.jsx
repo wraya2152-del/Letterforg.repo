@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { FileText, Plus, Trash2, Play, Eye, Pencil, Check, X } from "lucide-react";
+import { FileText, Plus, Trash2, Play, Eye, Pencil, Check, X, AlertTriangle } from "lucide-react";
+import { findMissingStandardFields } from "../lib/docxEngine";
 
 export default function TemplateLibrary({ templates, onNew, onUse, onDelete, onPreview, onEdit, onRename }) {
   const [renamingId, setRenamingId] = useState(null);
@@ -41,7 +42,9 @@ export default function TemplateLibrary({ templates, onNew, onUse, onDelete, onP
         </div>
       ) : (
         <div className="grid grid-cols-2 gap-3">
-          {templates.map((t) => (
+          {templates.map((t) => {
+            const missing = findMissingStandardFields(t.fields);
+            return (
             <div
               key={t.id}
               className="bg-white border border-line rounded-xl shadow-card p-4 flex flex-col gap-3"
@@ -98,6 +101,13 @@ export default function TemplateLibrary({ templates, onNew, onUse, onDelete, onP
                 {t.fields.length} field{t.fields.length === 1 ? "" : "s"}
                 {t.addressBlock ? " · recipient address" : ""}
               </div>
+              {missing.length > 0 && (
+                <div className="flex items-center gap-1.5 text-xs text-amber-700 bg-amber-50 border border-amber-200/70 rounded-lg px-2 py-1">
+                  <AlertTriangle size={12} className="shrink-0" />
+                  Missing {missing.join(" and ")} field{missing.length > 1 ? "s" : ""} — edit to
+                  add
+                </div>
+              )}
               <div className="flex gap-2">
                 <button
                   onClick={() => onPreview(t)}
@@ -121,7 +131,8 @@ export default function TemplateLibrary({ templates, onNew, onUse, onDelete, onP
                 </button>
               </div>
             </div>
-          ))}
+            );
+          })}
         </div>
       )}
     </div>
