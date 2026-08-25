@@ -7,7 +7,7 @@ import AddressBook from "./components/AddressBook";
 import LetterheadLibrary from "./components/LetterheadLibrary";
 import LetterheadCapture from "./components/LetterheadCapture";
 import LetterPreviewModal from "./components/LetterPreviewModal";
-import { parseDocx } from "./lib/docxEngine";
+import { parseDocx, resolveImages } from "./lib/docxEngine";
 import {
   loadTemplates,
   saveTemplates,
@@ -73,7 +73,13 @@ export default function App() {
       const buf = await loadDocxBlob(t.id);
       if (!buf) throw new Error("This template's file is missing from storage.");
       const parsed = await parseDocx(buf);
-      setPreviewing({ name: t.name, paragraphs: parsed.paragraphs, template: t });
+      await resolveImages(parsed);
+      setPreviewing({
+        name: t.name,
+        paragraphs: parsed.paragraphs,
+        contentWidthPx: parsed.contentWidthPx,
+        template: t,
+      });
     } catch (e) {
       setPreviewError(e.message || "Couldn't load that template.");
     } finally {
@@ -184,6 +190,7 @@ export default function App() {
         <LetterPreviewModal
           title={`Preview — ${previewing.name}`}
           paragraphs={previewing.paragraphs}
+          contentWidthPx={previewing.contentWidthPx}
           onClose={() => setPreviewing(null)}
           actionLabel="Use this template"
           onDownload={() => {

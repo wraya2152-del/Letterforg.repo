@@ -1,6 +1,7 @@
 import JSZip from "jszip";
 
 const W_NS = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
+const R_NS = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
 
 // ---------- low-level helpers ----------
 
@@ -82,39 +83,109 @@ function mergeRunsInPlace(doc) {
 
 // ---------- public: parse ----------
 
+function alignFromJc(val) {
+  if (val === "center") return "center";
+  if (val === "right" || val === "end") return "right";
+  if (val === "both" || val === "distribute") return "justify";
+  return "left";
+}
+
 /**
  * Rebuilds the paragraphs array (pIndex/runs/node refs) by walking the
  * current state of an xmlDoc. Used both by parseDocx (first parse) and
  * after mutating the DOM directly (e.g. applyLetterhead), so callers
  * always have fresh, correct pIndex/rIndex references afterward.
+ *
+ * Captures enough styling (alignment, font size/color/family, embedded
+ * images) for an accurate visual preview, not just plain text.
  */
 function deriveParagraphs(xmlDoc) {
   const body = xmlDoc.getElementsByTagNameNS(W_NS, "body")[0];
   const pNodes = qAll(body, "p");
 
   return pNodes.map((pNode, pIndex) => {
+    const pPr = qDirect(pNode, "pPr")[0];
+    const jc = pPr && qDirect(pPr, "jc")[0];
+    const align = alignFromJc(jc && jc.getAttribute("w:val"));
+
     const runNodes = runsInParagraph(pNode);
     const runs = runNodes
       .map((rNode, rIndex) => {
-        const tNode = qAll(rNode, "t")[0];
-        if (!tNode) return null; // skip drawing/tab/br-only runs
         const rPr = qDirect(rNode, "rPr")[0];
         const bold = !!(rPr && qDirect(rPr, "b").length);
         const underline = !!(rPr && qDirect(rPr, "u").length);
         const italic = !!(rPr && qDirect(rPr, "i").length);
-        return {
-          pIndex,
-          rIndex,
-          text: tNode.textContent,
-          bold,
-          underline,
-          italic,
-          node: tNode,
-        };
+        const szEl = rPr && qDirect(rPr, "sz")[0];
+        const sizePt = szEl ? parseInt(szEl.getAttribute("w:val"), 10) / 2 : null;
+        const colorEl = rPr && qDirect(rPr, "color")[0];
+        const colorVal = colorEl && colorEl.getAttribute("w:val");
+        const color = colorVal && colorVal.toLowerCase() !== "auto" ? `#${colorVal}` : null;
+        const fontsEl = rPr && qDirect(rPr, "rFonts")[0];
+        const fontFamily =
+          (fontsEl && (fontsEl.getAttribute("w:ascii") || fontsEl.getAttribute("w:hAnsi"))) ||
+          null;
+
+        const tNode = qAll(rNode, "t")[0];
+        const blip = Array.from(rNode.getElementsByTagNameNS("*", "blip")).find(
+          (b) => b.localName === "blip"
+        );
+
+        if (tNode) {
+          return {
+            pIndex,
+            rIndex,
+            type: "text",
+            text: tNode.textContent,
+            bold,
+            underline,
+            italic,
+            sizePt,
+            color,
+            fontFamily,
+            node: tNode,
+          };
+        }
+        if (blip) {
+          const extentEl = Array.from(rNode.getElementsByTagNameNS("*", "extent"))[0];
+          const cx = extentEl ? parseInt(extentEl.getAttribute("cx"), 10) : 0;
+          const cy = extentEl ? parseInt(extentEl.getAttribute("cy"), 10) : 0;
+          return {
+            pIndex,
+            rIndex,
+            type: "image",
+            text: "",
+            rId: blip.getAttributeNS(R_NS, "embed") || blip.getAttribute("r:embed"),
+            widthPx: cx ? Math.round(cx / 9525) : null,
+            heightPx: cy ? Math.round(cy / 9525) : null,
+            dataUrl: null,
+            node: rNode,
+          };
+        }
+        return null; // tab/break-only runs etc.
       })
       .filter(Boolean);
-    return { pIndex, runs, isEmpty: runs.length === 0, node: pNode };
+    return { pIndex, runs, isEmpty: runs.length === 0, node: pNode, align };
   });
+}
+
+/**
+ * Reads the page width and margins from the document's section properties
+ * (twips, 1440 per inch) and returns the usable content width in px at
+ * 96dpi — used to size the preview container so line-wrapping matches
+ * what Word would actually do, instead of wrapping at an arbitrary panel
+ * width.
+ */
+function getContentWidthPx(xmlDoc) {
+  const sectPr = qAll(xmlDoc, "sectPr")[0];
+  if (!sectPr) return null;
+  const pgSz = qDirect(sectPr, "pgSz")[0];
+  const pgMar = qDirect(sectPr, "pgMar")[0];
+  const pageWidthTwips = pgSz ? parseInt(pgSz.getAttribute("w:w"), 10) : null;
+  const leftTwips = pgMar ? parseInt(pgMar.getAttribute("w:left"), 10) : 1440;
+  const rightTwips = pgMar ? parseInt(pgMar.getAttribute("w:right"), 10) : 1440;
+  if (!pageWidthTwips) return null;
+  const contentTwips = pageWidthTwips - leftTwips - rightTwips;
+  return Math.round(contentTwips / 15); // twips -> px at 96dpi (1440 twips/in, 96px/in)
 }
 
 /**
@@ -136,8 +207,56 @@ export async function parseDocx(arrayBuffer) {
   mergeRunsInPlace(xmlDoc);
 
   const paragraphs = deriveParagraphs(xmlDoc);
+  const contentWidthPx = getContentWidthPx(xmlDoc);
 
-  return { zip, xmlDoc, paragraphs };
+  return { zip, xmlDoc, paragraphs, contentWidthPx };
+}
+
+function uint8ToBase64(bytes) {
+  let binary = "";
+  const chunkSize = 8192;
+  for (let i = 0; i < bytes.length; i += chunkSize) {
+    binary += String.fromCharCode.apply(null, bytes.subarray(i, i + chunkSize));
+  }
+  return btoa(binary);
+}
+
+/**
+ * Resolves embedded images (crest/logo) for image-type runs into base64
+ * data URLs, so a preview can actually display them — parsing/editing/
+ * generating never need this, only the read-only preview UI does, so it's
+ * kept as a separate opt-in step rather than baked into every parse.
+ * Mutates the run objects in place (adds `.dataUrl`) and also returns the
+ * model for convenience.
+ */
+export async function resolveImages(model) {
+  const { zip, paragraphs } = model;
+  const imageRuns = [];
+  paragraphs.forEach((p) => p.runs.forEach((r) => r.type === "image" && imageRuns.push(r)));
+  if (imageRuns.length === 0) return model;
+
+  const relsDoc = await loadRelsDoc(zip);
+  const relById = new Map(
+    Array.from(relsDoc.getElementsByTagNameNS(REL_NS, "Relationship")).map((r) => [
+      r.getAttribute("Id"),
+      r,
+    ])
+  );
+
+  for (const run of imageRuns) {
+    const rel = run.rId && relById.get(run.rId);
+    if (!rel) continue;
+    const target = rel.getAttribute("Target");
+    const normalized = target.replace(/^\/?word\//, "").replace(/^\.?\//, "");
+    const mediaFile = zip.file(`word/${normalized}`) || zip.file(normalized);
+    if (!mediaFile) continue;
+    const bytes = await mediaFile.async("uint8array");
+    const ext = (normalized.split(".").pop() || "png").toLowerCase();
+    const mime = EXT_CONTENT_TYPES[ext] || "image/png";
+    run.dataUrl = `data:${mime};base64,${uint8ToBase64(bytes)}`;
+  }
+
+  return model;
 }
 
 // ---------- public: field detection ----------
@@ -412,7 +531,6 @@ export async function generateDocx(model, edits) {
 
 const REL_NS = "http://schemas.openxmlformats.org/package/2006/relationships";
 const CT_NS = "http://schemas.openxmlformats.org/package/2006/content-types";
-const R_NS = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
 const IMAGE_REL_TYPE = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/image";
 
 const EXT_CONTENT_TYPES = {
@@ -589,5 +707,5 @@ export async function applyLetterhead({ zip, xmlDoc, paragraphs }, letterhead) {
   }
 
   const newParagraphs = deriveParagraphs(xmlDoc);
-  return { zip, xmlDoc, paragraphs: newParagraphs };
+  return { zip, xmlDoc, paragraphs: newParagraphs, contentWidthPx: getContentWidthPx(xmlDoc) };
 }

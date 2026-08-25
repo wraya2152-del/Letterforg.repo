@@ -1,4 +1,5 @@
 import { X, Download } from "lucide-react";
+import { runTextStyle, paragraphStyle } from "../lib/runStyle";
 
 export default function LetterPreviewModal({
   title,
@@ -7,10 +8,11 @@ export default function LetterPreviewModal({
   onDownload,
   downloading,
   actionLabel = "Download .docx",
+  contentWidthPx,
 }) {
   return (
     <div className="fixed inset-0 bg-black/30 flex items-center justify-center z-50 p-6">
-      <div className="bg-white rounded-2xl shadow-xl w-full max-w-2xl max-h-[85vh] flex flex-col">
+      <div className="bg-white rounded-2xl shadow-xl w-full max-w-4xl max-h-[85vh] flex flex-col">
         <div className="flex items-center justify-between px-6 py-4 border-b border-line shrink-0">
           <h3 className="font-semibold text-ink">{title}</h3>
           <button onClick={onClose} className="text-muted hover:text-ink">
@@ -19,24 +21,45 @@ export default function LetterPreviewModal({
         </div>
 
         <div className="p-8 overflow-y-auto bg-paper">
-          <div className="bg-white border border-line rounded-xl shadow-card p-10 font-serif text-[13px] leading-relaxed text-ink">
+          <div
+            className="bg-white border border-line rounded-xl shadow-card p-10 font-serif leading-snug text-ink mx-auto"
+            style={contentWidthPx ? { maxWidth: contentWidthPx + 80 } : undefined}
+          >
             {paragraphs.map((p) => {
-              const text = p.runs.map((r) => r.text).join("");
-              if (!text.trim()) return <div key={p.pIndex} className="h-3" />;
+              const hasContent = p.runs.some((r) => r.type === "image" || r.text.trim());
+              if (!hasContent) return <div key={p.pIndex} className="h-3" />;
               return (
-                <p key={p.pIndex} className="mb-1">
-                  {p.runs.map((run) => (
-                    <span
-                      key={run.rIndex}
-                      className={[
-                        run.bold ? "font-bold" : "",
-                        run.underline ? "underline" : "",
-                        run.italic ? "italic" : "",
-                      ].join(" ")}
-                    >
-                      {run.text}
-                    </span>
-                  ))}
+                <p key={p.pIndex} className="mb-1" style={paragraphStyle(p)}>
+                  {p.runs.map((run) => {
+                    if (run.type === "image") {
+                      return run.dataUrl ? (
+                        <img
+                          key={run.rIndex}
+                          src={run.dataUrl}
+                          alt=""
+                          style={{
+                            width: run.widthPx || undefined,
+                            height: run.heightPx || undefined,
+                            display: "inline-block",
+                            verticalAlign: "middle",
+                          }}
+                        />
+                      ) : null;
+                    }
+                    return (
+                      <span
+                        key={run.rIndex}
+                        style={runTextStyle(run)}
+                        className={[
+                          run.bold ? "font-bold" : "",
+                          run.underline ? "underline" : "",
+                          run.italic ? "italic" : "",
+                        ].join(" ")}
+                      >
+                        {run.text}
+                      </span>
+                    );
+                  })}
                 </p>
               );
             })}
@@ -44,7 +67,8 @@ export default function LetterPreviewModal({
         </div>
 
         <p className="px-6 pt-3 pb-1 text-[11px] text-muted shrink-0">
-          Preview shows text and formatting — images like the crest logo appear in the downloaded file.
+          Preview approximates layout — line wrapping and exact spacing may differ slightly from
+          the downloaded file.
         </p>
 
         {onDownload && (

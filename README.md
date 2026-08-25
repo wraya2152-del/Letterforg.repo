@@ -39,8 +39,13 @@ Each saved template card also has:
   over. Saving updates the template in place.
 
 And in the fill-in form (Generate), a **Preview** button next to Generate & Download shows the
-letter with your values filled in — crest/logo aside (that only shows in the actual file) — so
-you can check it over before exporting.
+letter with your values filled in — including the crest/logo image, real font sizes, and real
+alignment (previews now read actual size/color/font/alignment from the document, and size the
+preview to the document's real page width so line-wrapping matches Word closely). The one
+unavoidable gap: decorative custom fonts (e.g. a script font for a letterhead title) don't exist
+in a browser, so the preview substitutes a similar font — sizing and alignment stay accurate, but
+that one line's exact wrap point can differ slightly from Word. The downloaded `.docx` itself is
+never affected by this — it always has the real font.
 
 ## Address Book
 
@@ -80,8 +85,10 @@ block at the very top is replaced.
 ```
 src/
   lib/
-    docxEngine.js   — parses/generates the .docx (JSZip + raw XML), field detection heuristics
-    storage.js      — IndexedDB (template binaries) + localStorage (metadata, address book)
+    docxEngine.js   — parses/generates the .docx, field detection, letterhead extract/apply,
+                       image resolution, and real page-width/font/alignment extraction for previews
+    runStyle.js     — shared CSS style derivation from a run's real size/color/font/alignment
+    storage.js      — IndexedDB (template + letterhead binaries) + localStorage (metadata)
   components/
     TemplateWorkspace.jsx  — upload + tag-fields screen
     DocPreview.jsx          — clickable letter preview

@@ -6,6 +6,7 @@ import {
   detectAddressBlock,
   applyLetterhead,
   generateDocx,
+  resolveImages,
 } from "../lib/docxEngine";
 import { saveDocxBlob, loadDocxBlob, loadLetterheadRecord, uid } from "../lib/storage";
 import DocPreview from "./DocPreview";
@@ -34,6 +35,7 @@ export default function TemplateWorkspace({ onSaved, onCancel, letterheads = [],
         const buf = await loadDocxBlob(existingTemplate.id);
         if (!buf) throw new Error("This template's file is missing from storage.");
         const parsed = await parseDocx(buf);
+        await resolveImages(parsed);
         if (cancelled) return;
         setArrayBuffer(buf);
         setModel(parsed);
@@ -55,6 +57,7 @@ export default function TemplateWorkspace({ onSaved, onCancel, letterheads = [],
     try {
       const buf = await file.arrayBuffer();
       const parsed = await parseDocx(buf);
+      await resolveImages(parsed);
       const suggested = detectFields(parsed.paragraphs);
       const addrBlock = detectAddressBlock(parsed.paragraphs);
       setArrayBuffer(buf);
@@ -83,6 +86,7 @@ export default function TemplateWorkspace({ onSaved, onCancel, letterheads = [],
       const blob = await generateDocx(swapped, []);
       const newBuf = await blob.arrayBuffer();
       const reparsed = await parseDocx(newBuf);
+      await resolveImages(reparsed);
 
       setModel(reparsed);
       setArrayBuffer(newBuf);
@@ -226,6 +230,7 @@ export default function TemplateWorkspace({ onSaved, onCancel, letterheads = [],
       <div className="grid grid-cols-[1fr_320px] gap-6">
         <DocPreview
           paragraphs={model.paragraphs}
+          contentWidthPx={model.contentWidthPx}
           fields={fields}
           onRunClick={toggleRun}
           addressBlock={addressBlock}

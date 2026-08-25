@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { X, Download, BookUser, Eye } from "lucide-react";
-import { parseDocx, generateDocx, applyEditsToModel } from "../lib/docxEngine";
+import { parseDocx, generateDocx, applyEditsToModel, resolveImages } from "../lib/docxEngine";
 import { loadDocxBlob } from "../lib/storage";
 import LetterPreviewModal from "./LetterPreviewModal";
 
@@ -10,6 +10,7 @@ export default function GenerateModal({ template, addresses, onClose }) {
   const [error, setError] = useState(null);
   const [done, setDone] = useState(false);
   const [previewParagraphs, setPreviewParagraphs] = useState(null);
+  const [previewWidthPx, setPreviewWidthPx] = useState(null);
   const [previewLoading, setPreviewLoading] = useState(false);
 
   const primaryFields = template.fields.filter((f) => f.type !== "name-echo");
@@ -77,10 +78,11 @@ export default function GenerateModal({ template, addresses, onClose }) {
     return edits;
   }
 
-  async function loadFilledModel() {
+  async function loadFilledModel(withImages = false) {
     const buf = await loadDocxBlob(template.id);
     if (!buf) throw new Error("Original template file is missing from storage.");
     const model = await parseDocx(buf);
+    if (withImages) await resolveImages(model);
     const edits = buildEdits(model);
     applyEditsToModel(model, edits);
     return model;
@@ -90,8 +92,9 @@ export default function GenerateModal({ template, addresses, onClose }) {
     setError(null);
     setPreviewLoading(true);
     try {
-      const model = await loadFilledModel();
+      const model = await loadFilledModel(true);
       setPreviewParagraphs(model.paragraphs);
+      setPreviewWidthPx(model.contentWidthPx);
     } catch (e) {
       setError(e.message || "Couldn't build a preview.");
     } finally {
@@ -210,6 +213,7 @@ export default function GenerateModal({ template, addresses, onClose }) {
         <LetterPreviewModal
           title={`Preview — ${template.name}`}
           paragraphs={previewParagraphs}
+          contentWidthPx={previewWidthPx}
           onClose={() => setPreviewParagraphs(null)}
           onDownload={async () => {
             setPreviewParagraphs(null);
