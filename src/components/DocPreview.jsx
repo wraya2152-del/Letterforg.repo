@@ -3,6 +3,17 @@ import { Tag } from "lucide-react";
 import { runTextStyle, paragraphStyle } from "../lib/runStyle";
 
 /**
+ * A visual approximation of a Word tab stop — there's no exact position
+ * data without full default-tab-stop math against rendered text width, so
+ * this just gives a deliberate gap instead of the tab silently vanishing
+ * (which is what happened before this existed). Common in fee-breakdown
+ * style lines built with tabs rather than a real table.
+ */
+function TabSpacer({ count = 1 }) {
+  return <span style={{ display: "inline-block", width: `${1.5 * count}em` }} aria-hidden="true" />;
+}
+
+/**
  * Splits a run's text into an ordered list of {text, field} segments so
  * multiple separate substring fields (grade, date of birth, a name echo...)
  * can all live inside one long sentence-run and each highlight on its own,
@@ -113,7 +124,7 @@ export default function DocPreview({
         {paragraphs.map((p) => {
           const inAddressBlock =
             addressBlock && p.pIndex >= addressBlock.startP && p.pIndex <= addressBlock.endP;
-          const hasContent = p.runs.some((r) => r.type === "image" || r.text.trim());
+          const hasContent = p.runs.some((r) => r.type === "image" || r.type === "tab" || r.text.trim());
           if (!hasContent) return <div key={p.pIndex} className="h-3" />;
           return (
             <p
@@ -122,6 +133,9 @@ export default function DocPreview({
               style={paragraphStyle(p)}
             >
               {p.runs.map((run) => {
+                if (run.type === "tab") {
+                  return <TabSpacer key={run.rIndex} count={run.tabCount} />;
+                }
                 if (run.type === "image") {
                   return run.dataUrl ? (
                     <img
@@ -146,42 +160,44 @@ export default function DocPreview({
                 const isSimpleRun = segments.length === 1 && !segments[0].field;
 
                 return (
-                  <span
-                    key={run.rIndex}
-                    data-key={runKey}
-                    style={runTextStyle(run)}
-                    className={[
-                      run.bold ? "font-bold" : "",
-                      run.underline ? "underline" : "",
-                      run.italic ? "italic" : "",
-                    ].join(" ")}
-                  >
-                    {segments.map((seg, i) => (
-                      <span
-                        key={i}
-                        onClick={() => {
-                          if (seg.field) onRemoveField(seg.field.id);
-                          else if (isSimpleRun) onRunClick(p.pIndex, run.rIndex, run.text);
-                        }}
-                        className={[
-                          "rounded px-0.5 transition-colors",
-                          seg.field
-                            ? "cursor-pointer bg-accentSoft outline outline-1 outline-accent/40"
-                            : isSimpleRun
-                            ? "cursor-pointer hover:bg-line/60"
-                            : "",
-                        ].join(" ")}
-                        title={
-                          seg.field
-                            ? `Field: ${seg.field.label} (click to remove)`
-                            : isSimpleRun
-                            ? "Click to tag as a field, or select part of the text to tag just that"
-                            : "Select this text to tag just that part as a field"
-                        }
-                      >
-                        {seg.text}
-                      </span>
-                    ))}
+                  <span key={run.rIndex}>
+                    {run.tabsBefore > 0 && <TabSpacer count={run.tabsBefore} />}
+                    <span
+                      data-key={runKey}
+                      style={runTextStyle(run)}
+                      className={[
+                        run.bold ? "font-bold" : "",
+                        run.underline ? "underline" : "",
+                        run.italic ? "italic" : "",
+                      ].join(" ")}
+                    >
+                      {segments.map((seg, i) => (
+                        <span
+                          key={i}
+                          onClick={() => {
+                            if (seg.field) onRemoveField(seg.field.id);
+                            else if (isSimpleRun) onRunClick(p.pIndex, run.rIndex, run.text);
+                          }}
+                          className={[
+                            "rounded px-0.5 transition-colors",
+                            seg.field
+                              ? "cursor-pointer bg-accentSoft outline outline-1 outline-accent/40"
+                              : isSimpleRun
+                              ? "cursor-pointer hover:bg-line/60"
+                              : "",
+                          ].join(" ")}
+                          title={
+                            seg.field
+                              ? `Field: ${seg.field.label} (click to remove)`
+                              : isSimpleRun
+                              ? "Click to tag as a field, or select part of the text to tag just that"
+                              : "Select this text to tag just that part as a field"
+                          }
+                        >
+                          {seg.text}
+                        </span>
+                      ))}
+                    </span>
                   </span>
                 );
               })}

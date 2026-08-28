@@ -157,6 +157,7 @@ function deriveParagraphs(xmlDoc) {
         const blip = Array.from(rNode.getElementsByTagNameNS("*", "blip")).find(
           (b) => b.localName === "blip"
         );
+        const tabCount = qDirect(rNode, "tab").length;
 
         if (tNode) {
           return {
@@ -170,6 +171,7 @@ function deriveParagraphs(xmlDoc) {
             sizePt,
             color,
             fontFamily,
+            tabsBefore: tabCount, // a <w:tab/> can sit alongside <w:t> in the same run
             node: tNode,
           };
         }
@@ -189,7 +191,13 @@ function deriveParagraphs(xmlDoc) {
             node: rNode,
           };
         }
-        return null; // tab/break-only runs etc.
+        if (tabCount > 0) {
+          // A run that's just tab stop(s) with no text of its own — still
+          // real visual spacing (common in fee-breakdown-style columns
+          // built with tabs rather than a table), not safe to drop.
+          return { pIndex, rIndex, type: "tab", text: "", tabCount, node: rNode };
+        }
+        return null; // break-only runs etc.
       })
       .filter(Boolean);
     return { pIndex, runs, isEmpty: runs.length === 0, node: pNode, align, beforePx, afterPx, lineHeight };
@@ -447,34 +455,34 @@ export function detectFields(paragraphs) {
     });
   });
 
-  const primaryByLabel = new Map();
+  // Unlike a real detected name (a specific string like "Kemar Robb" that's
+  // very unlikely to coincidentally repeat with a different meaning), a
+  // hand-written label like "[Name]" is a generic word you chose yourself —
+  // reused labels are just as likely to mean two different things ("[Name]"
+  // for the parent AND the student) as the same value repeated. So each
+  // occurrence gets its own independent field by default; repeated labels
+  // just get numbered ("Name 1", "Name 2") so they're easy to tell apart
+  // and rename. Selecting/tagging text works the same way — no auto-linking
+  // there either — so this stays consistent across both ways of tagging.
+  const labelCounts = new Map();
   placeholderOccurrences.forEach((occ) => {
-    const existing = primaryByLabel.get(occ.label);
-    if (!existing) {
-      const type = inferTypeFromLabel(occ.label);
-      const suggestion = {
-        id: `f${counter++}`,
-        type,
-        label: occ.label,
-        pIndex: occ.pIndex,
-        rIndex: occ.rIndex,
-        originalText: occ.matchText,
-        ...(occ.isWholeRun ? {} : { findText: occ.matchText }),
-      };
-      suggestions.push(suggestion);
-      primaryByLabel.set(occ.label, suggestion);
-    } else {
-      suggestions.push({
-        id: `f${counter++}`,
-        type: existing.type,
-        label: existing.label,
-        echoOf: existing.id,
-        findText: occ.matchText,
-        originalText: occ.matchText,
-        pIndex: occ.pIndex,
-        rIndex: occ.rIndex,
-      });
-    }
+    labelCounts.set(occ.label, (labelCounts.get(occ.label) || 0) + 1);
+  });
+  const labelSeen = new Map();
+  placeholderOccurrences.forEach((occ) => {
+    const total = labelCounts.get(occ.label);
+    const seenSoFar = (labelSeen.get(occ.label) || 0) + 1;
+    labelSeen.set(occ.label, seenSoFar);
+    const label = total > 1 ? `${occ.label} ${seenSoFar}` : occ.label;
+    suggestions.push({
+      id: `f${counter++}`,
+      type: inferTypeFromLabel(occ.label),
+      label,
+      pIndex: occ.pIndex,
+      rIndex: occ.rIndex,
+      originalText: occ.matchText,
+      ...(occ.isWholeRun ? {} : { findText: occ.matchText }),
+    });
   });
 
   paragraphs.forEach(({ pIndex, runs }) => {

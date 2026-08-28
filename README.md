@@ -101,6 +101,19 @@ template happened to say. A few things address that:
   once, all the repeats link together automatically, same as a repeated real name does — type it
   once, it fills in everywhere.
 
+**One correction from the first version of this feature:** repeated placeholders no longer
+auto-link by default when they came from the SAME exact bracket text — a hand-written label like
+`[Name]` is often reused for genuinely different things (parent's name vs. student's name), unlike
+a real detected name which is specific enough that a repeat really is the same person. So each
+bracket now gets its own independent field; repeated labels just get numbered ("Name 1", "Name 2")
+so they're easy to tell apart and rename. Selecting text to tag manually already worked this way —
+this just makes the two methods consistent.
+
+- **Tab-aligned columns (like a fee breakdown) now render as actual spacing in the preview**,
+  instead of the tab characters being silently dropped and the label/amount running together with
+  no gap. This is a visual approximation, not exact Word tab-stop math (that would need real text-
+  width measurement), but it's a deliberate, readable gap instead of nothing.
+
 ## Backup, restore, and clearing real data
 
 - **Export/Import** — in the sidebar, under "Backup." Export bundles everything (templates,

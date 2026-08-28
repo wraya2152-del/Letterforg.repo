@@ -1,6 +1,10 @@
 import { X, Download } from "lucide-react";
 import { runTextStyle, paragraphStyle } from "../lib/runStyle";
 
+function TabSpacer({ count = 1 }) {
+  return <span style={{ display: "inline-block", width: `${1.5 * count}em` }} aria-hidden="true" />;
+}
+
 export default function LetterPreviewModal({
   title,
   paragraphs,
@@ -26,11 +30,14 @@ export default function LetterPreviewModal({
             style={contentWidthPx ? { maxWidth: contentWidthPx + 80 } : undefined}
           >
             {paragraphs.map((p) => {
-              const hasContent = p.runs.some((r) => r.type === "image" || r.text.trim());
+              const hasContent = p.runs.some((r) => r.type === "image" || r.type === "tab" || r.text.trim());
               if (!hasContent) return <div key={p.pIndex} className="h-3" />;
               return (
                 <p key={p.pIndex} style={paragraphStyle(p)}>
                   {p.runs.map((run) => {
+                    if (run.type === "tab") {
+                      return <TabSpacer key={run.rIndex} count={run.tabCount} />;
+                    }
                     if (run.type === "image") {
                       return run.dataUrl ? (
                         <img
@@ -47,16 +54,18 @@ export default function LetterPreviewModal({
                       ) : null;
                     }
                     return (
-                      <span
-                        key={run.rIndex}
-                        style={runTextStyle(run)}
-                        className={[
-                          run.bold ? "font-bold" : "",
-                          run.underline ? "underline" : "",
-                          run.italic ? "italic" : "",
-                        ].join(" ")}
-                      >
-                        {run.text}
+                      <span key={run.rIndex}>
+                        {run.tabsBefore > 0 && <TabSpacer count={run.tabsBefore} />}
+                        <span
+                          style={runTextStyle(run)}
+                          className={[
+                            run.bold ? "font-bold" : "",
+                            run.underline ? "underline" : "",
+                            run.italic ? "italic" : "",
+                          ].join(" ")}
+                        >
+                          {run.text}
+                        </span>
                       </span>
                     );
                   })}
