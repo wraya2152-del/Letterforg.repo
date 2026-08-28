@@ -13,8 +13,8 @@ export default function GenerateModal({ template, addresses, onClose }) {
   const [previewWidthPx, setPreviewWidthPx] = useState(null);
   const [previewLoading, setPreviewLoading] = useState(false);
 
-  const primaryFields = template.fields.filter((f) => f.type !== "name-echo");
-  const echoFields = template.fields.filter((f) => f.type === "name-echo");
+  const primaryFields = template.fields.filter((f) => !f.echoOf);
+  const echoFields = template.fields.filter((f) => f.echoOf);
 
   useEffect(() => {
     const init = {};

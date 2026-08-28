@@ -81,6 +81,25 @@ template happened to say. A few things address that:
   check the letter again with the current detector; anything new gets added without touching or
   removing fields you've already tagged. Do this once per existing template after an update like
   this one to clear its "missing field" warning.
+- **Date of Birth detection improved the same way as grade** — "...his Date of Birth is August
+  23, 2010..." now gets tagged even buried mid-sentence, and is automatically labeled "Date of
+  Birth" rather than a generic "Date" when the surrounding text mentions birth.
+- **Select any text to tag it — not just whole runs.** Auto-detection can't anticipate every kind
+  of information a letter might contain (a student's home address, a reference number, anything
+  else buried in plain prose). Now you can highlight any piece of text in the letter preview with
+  your mouse — a "Tag as field" button appears — and just that selection becomes an editable
+  field, without touching the rest of the sentence around it. Multiple separate tagged pieces can
+  now live inside one long sentence at once (e.g. a grade, a date of birth, and a manually-tagged
+  address all in the same sentence), each highlighted and editable independently. Click any tagged
+  piece to untag it.
+- **Bracket placeholders in a from-scratch template are now detected automatically.** If you'd
+  rather build a truly blank template yourself — writing `[Name]`, `[Date]`, `[Grade]`, or
+  anything else in brackets directly in the Word doc — every bracket becomes its own editable
+  field automatically, no clicking or selecting needed. The label comes straight from what's
+  inside the brackets, and the field type (name/date/grade/amount) is guessed from that text too,
+  editable if it guesses wrong. If the same placeholder (e.g. `[Student Name]`) appears more than
+  once, all the repeats link together automatically, same as a repeated real name does — type it
+  once, it fills in everywhere.
 
 ## Backup, restore, and clearing real data
 

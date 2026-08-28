@@ -298,6 +298,22 @@ const DATE_RE = new RegExp(
 const MONEY_RE = /\$\s?[\d,]+(?:\.\d{2})?/;
 const GRADE_RE = /\bGrade\s+(?:Six|Seven|Eight|Nine|Ten|Eleven|Twelve|Thirteen|\d{1,2})\b/i;
 const DOB_LIKE_RE = /\b\d{1,2}\/\d{1,2}\/\d{2,4}\b/;
+// A hand-written placeholder in a from-scratch template — "[Name]", "[Enter
+// grade]" — unambiguous, so unlike the patterns above it doesn't need a
+// length guard: any match becomes a field regardless of run length.
+const PLACEHOLDER_RE = /\[([^[\]\n]{1,50})\]/g;
+
+/** Best-effort field type guess from a hand-written placeholder's own text, e.g. "[Enter grade]" -> grade. */
+function inferTypeFromLabel(label) {
+  const l = label.toLowerCase();
+  if (/\bbirth|\bborn\b/.test(l)) return "date";
+  if (/\bdate\b/.test(l)) return "date";
+  if (/\bgrade\b/.test(l)) return "grade";
+  if (/\bamount|\bfee|\bcost|\$/.test(l)) return "amount";
+  if (/\bname\b/.test(l)) return "name";
+  if (/\baddress|\brecipient/.test(l)) return "address";
+  return "custom";
+}
 
 // Boilerplate phrases that show up bold/underlined as part of the letterhead
 // or standard closings — never real fields, so auto-detect skips them.
@@ -376,53 +392,115 @@ export function detectFields(paragraphs) {
   const suggestions = [];
   let counter = 0;
 
+  // Shared by date/amount/DOB/grade: a short/isolated match just tags the
+  // whole run (simple, common case). A match embedded in a much longer
+  // sentence ("...is presently a grade 7 student...", "...his Date of
+  // Birth is August 23, 2010...") gets tagged as a substring field instead
+  // — only that word becomes editable, findText-based, same trick used for
+  // repeated names — so the field doesn't swallow the whole sentence.
+  function pushMatches(regex, type, label, pIndex, run, text, trimmed, shortThreshold, labelFn) {
+    if (trimmed.length < shortThreshold) {
+      suggestions.push(mkField(counter++, type, labelFn ? labelFn(text) : label, run));
+      return;
+    }
+    const matches = [...text.matchAll(new RegExp(regex.source, "gi"))];
+    matches.forEach((m, i) => {
+      const lbl = labelFn ? labelFn(text) : label;
+      suggestions.push({
+        id: `f${counter++}`,
+        type,
+        label: matches.length > 1 ? `${lbl} ${i + 1}` : lbl,
+        pIndex,
+        rIndex: run.rIndex,
+        originalText: m[0],
+        findText: m[0],
+      });
+    });
+  }
+
   const dearIdx = detectLetterheadBoundary(paragraphs);
+
+  // Hand-written placeholders ("[Student Name]", "[Date]") are found first
+  // and exhaustively, then grouped by their exact text — so the same
+  // placeholder repeated several times in a from-scratch template links
+  // together as one editable field, same as a real repeated name does.
+  const placeholderOccurrences = [];
+  const placeholderRunKeys = new Set();
+  paragraphs.forEach(({ pIndex, runs }) => {
+    runs.forEach((run) => {
+      const text = run.text;
+      if (!text || !text.trim()) return;
+      const matches = [...text.matchAll(PLACEHOLDER_RE)];
+      if (matches.length === 0) return;
+      placeholderRunKeys.add(`${pIndex}-${run.rIndex}`);
+      matches.forEach((m) => {
+        const label = m[1].trim();
+        if (!label) return;
+        placeholderOccurrences.push({
+          pIndex,
+          rIndex: run.rIndex,
+          matchText: m[0],
+          label,
+          isWholeRun: text.trim() === m[0] && matches.length === 1,
+        });
+      });
+    });
+  });
+
+  const primaryByLabel = new Map();
+  placeholderOccurrences.forEach((occ) => {
+    const existing = primaryByLabel.get(occ.label);
+    if (!existing) {
+      const type = inferTypeFromLabel(occ.label);
+      const suggestion = {
+        id: `f${counter++}`,
+        type,
+        label: occ.label,
+        pIndex: occ.pIndex,
+        rIndex: occ.rIndex,
+        originalText: occ.matchText,
+        ...(occ.isWholeRun ? {} : { findText: occ.matchText }),
+      };
+      suggestions.push(suggestion);
+      primaryByLabel.set(occ.label, suggestion);
+    } else {
+      suggestions.push({
+        id: `f${counter++}`,
+        type: existing.type,
+        label: existing.label,
+        echoOf: existing.id,
+        findText: occ.matchText,
+        originalText: occ.matchText,
+        pIndex: occ.pIndex,
+        rIndex: occ.rIndex,
+      });
+    }
+  });
 
   paragraphs.forEach(({ pIndex, runs }) => {
     runs.forEach((run) => {
+      if (placeholderRunKeys.has(`${pIndex}-${run.rIndex}`)) return; // already handled above
+
       const text = run.text;
       const trimmed = text.trim();
       if (!trimmed) return;
 
-      // Guard long runs: a date/amount/grade token inside a much longer
-      // sentence (e.g. "...his Date of Birth is August 23, 2010.") should
-      // not swallow the whole sentence as the field's value.
-      if (DATE_RE.test(text) && trimmed.length <= 40) {
-        suggestions.push(mkField(counter++, "date", "Date", run));
+      if (DATE_RE.test(text)) {
+        pushMatches(DATE_RE, "date", "Date", pIndex, run, text, trimmed, 40, (t) =>
+          /\bbirth|\bborn\b/i.test(t) ? "Date of Birth" : "Date"
+        );
         return;
       }
-      if (MONEY_RE.test(text) && trimmed.length <= 60) {
-        suggestions.push(mkField(counter++, "amount", "Amount", run));
+      if (MONEY_RE.test(text)) {
+        pushMatches(MONEY_RE, "amount", "Amount", pIndex, run, text, trimmed, 60);
         return;
       }
-      if (DOB_LIKE_RE.test(text) && trimmed.length <= 30) {
-        suggestions.push(mkField(counter++, "date", "Date of Birth", run));
+      if (DOB_LIKE_RE.test(text)) {
+        pushMatches(DOB_LIKE_RE, "date", "Date of Birth", pIndex, run, text, trimmed, 30);
         return;
       }
-      // Grade mentions: unlike date/amount, a grade is often written
-      // mid-sentence in plain prose ("...is presently a grade 7 student
-      // at..."), so a strict short-run-only check would miss it entirely.
-      // Short/isolated matches still just tag the whole run (simple case);
-      // matches embedded in a longer sentence get tagged as a substring
-      // field instead, so only that word becomes editable and the rest of
-      // the sentence is left alone — same trick used for repeated names.
       if (GRADE_RE.test(text)) {
-        if (trimmed.length < 40) {
-          suggestions.push(mkField(counter++, "grade", "Grade", run));
-        } else {
-          const matches = [...text.matchAll(new RegExp(GRADE_RE.source, "gi"))];
-          matches.forEach((m, i) => {
-            suggestions.push({
-              id: `f${counter++}`,
-              type: "grade",
-              label: matches.length > 1 ? `Grade ${i + 1}` : "Grade",
-              pIndex,
-              rIndex: run.rIndex,
-              originalText: m[0],
-              findText: m[0],
-            });
-          });
-        }
+        pushMatches(GRADE_RE, "grade", "Grade", pIndex, run, text, trimmed, 40);
         return;
       }
       // Bold or underlined standalone text that isn't boilerplate is very
@@ -449,13 +527,16 @@ export function detectFields(paragraphs) {
   // <name> is presently..." later in the same sentence-run). Find those
   // echoes as substring matches within other runs and link them to the
   // primary field so editing one value updates every mention on export.
-  const nameFields = suggestions.filter((f) => f.type === "name" && f.originalText.trim().length > 4);
+  const nameFields = suggestions.filter(
+    (f) => f.type === "name" && !f.echoOf && f.originalText.trim().length > 4
+  );
   // Only whole-run suggestions make a run unavailable for further scanning —
   // substring-based ones (like an embedded "grade 7") can coexist with a
   // name echo in that same run, since they're different substrings of it.
   const usedKeys = new Set(
     suggestions.filter((f) => !f.findText).map((f) => `${f.pIndex}-${f.rIndex}`)
   );
+  placeholderRunKeys.forEach((k) => usedKeys.add(k));
 
   paragraphs.forEach(({ pIndex, runs }) => {
     if (dearIdx !== -1 && pIndex <= dearIdx) return;

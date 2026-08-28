@@ -1,67 +1,194 @@
+import { useCallback, useState } from "react";
+import { Tag } from "lucide-react";
 import { runTextStyle, paragraphStyle } from "../lib/runStyle";
 
-export default function DocPreview({ paragraphs, fields, onRunClick, addressBlock, contentWidthPx }) {
-  const fieldByRun = new Map(fields.map((f) => [`${f.pIndex}-${f.rIndex}`, f]));
+/**
+ * Splits a run's text into an ordered list of {text, field} segments so
+ * multiple separate substring fields (grade, date of birth, a name echo...)
+ * can all live inside one long sentence-run and each highlight on its own,
+ * instead of the whole run lighting up for just one of them.
+ */
+function buildSegments(run, runFields) {
+  const wholeRunField = runFields.find((f) => !f.findText);
+  if (wholeRunField) return [{ text: run.text, field: wholeRunField }];
+  if (runFields.length === 0) return [{ text: run.text, field: null }];
+
+  const matches = [];
+  runFields.forEach((f) => {
+    if (!f.findText) return;
+    const idx = run.text.indexOf(f.findText);
+    if (idx === -1) return;
+    matches.push({ start: idx, end: idx + f.findText.length, field: f });
+  });
+  matches.sort((a, b) => a.start - b.start);
+
+  const segments = [];
+  let cursor = 0;
+  for (const m of matches) {
+    if (m.start < cursor) continue; // overlapping match — skip, keep the earlier one
+    if (m.start > cursor) segments.push({ text: run.text.slice(cursor, m.start), field: null });
+    segments.push({ text: run.text.slice(m.start, m.end), field: m.field });
+    cursor = m.end;
+  }
+  if (cursor < run.text.length) segments.push({ text: run.text.slice(cursor), field: null });
+  return segments.length ? segments : [{ text: run.text, field: null }];
+}
+
+function closestRunKey(node) {
+  let el = node && node.nodeType === 3 ? node.parentElement : node;
+  while (el && !(el.dataset && el.dataset.key)) el = el.parentElement;
+  return el ? el.dataset.key : null;
+}
+
+export default function DocPreview({
+  paragraphs,
+  fields,
+  onRunClick,
+  onRemoveField,
+  onSelectionTag,
+  addressBlock,
+  contentWidthPx,
+}) {
+  const [selectionPopup, setSelectionPopup] = useState(null);
+
+  const fieldsByRunKey = new Map();
+  fields.forEach((f) => {
+    const key = `${f.pIndex}-${f.rIndex}`;
+    if (!fieldsByRunKey.has(key)) fieldsByRunKey.set(key, []);
+    fieldsByRunKey.get(key).push(f);
+  });
+
+  const handleMouseUp = useCallback(() => {
+    const sel = window.getSelection();
+    if (!sel || sel.isCollapsed) {
+      setSelectionPopup(null);
+      return;
+    }
+    const text = sel.toString().trim();
+    if (!text) {
+      setSelectionPopup(null);
+      return;
+    }
+    const anchorKey = closestRunKey(sel.anchorNode);
+    const focusKey = closestRunKey(sel.focusNode);
+    // Only offer tagging when the selection stays inside a single run —
+    // tagging across runs/paragraphs isn't supported, keeps this reliable.
+    if (!anchorKey || anchorKey !== focusKey) {
+      setSelectionPopup(null);
+      return;
+    }
+    const [pIndex, rIndex] = anchorKey.split("-").map(Number);
+    const rect = sel.getRangeAt(0).getBoundingClientRect();
+    setSelectionPopup({ pIndex, rIndex, text, top: rect.top, left: rect.left + rect.width / 2 });
+  }, []);
+
+  function confirmSelectionTag() {
+    if (!selectionPopup) return;
+    onSelectionTag(selectionPopup.pIndex, selectionPopup.rIndex, selectionPopup.text);
+    window.getSelection()?.removeAllRanges();
+    setSelectionPopup(null);
+  }
 
   return (
-    <div
-      className="bg-white border border-line rounded-xl shadow-card p-10 font-serif text-ink max-h-[70vh] overflow-y-auto mx-auto"
-      style={contentWidthPx ? { maxWidth: contentWidthPx + 80 } : undefined}
-    >
-      {paragraphs.map((p) => {
-        const inAddressBlock =
-          addressBlock && p.pIndex >= addressBlock.startP && p.pIndex <= addressBlock.endP;
-        const hasContent = p.runs.some((r) => r.type === "image" || r.text.trim());
-        if (!hasContent) return <div key={p.pIndex} className="h-3" />;
-        return (
-          <p
-            key={p.pIndex}
-            className={`${inAddressBlock ? "bg-amber-50/60 -mx-2 px-2 rounded" : ""}`}
-            style={paragraphStyle(p)}
-          >
-            {p.runs.map((run) => {
-              if (run.type === "image") {
-                return run.dataUrl ? (
-                  <img
+    <div className="relative">
+      {selectionPopup && (
+        <button
+          onClick={confirmSelectionTag}
+          style={{
+            position: "fixed",
+            top: selectionPopup.top - 36,
+            left: selectionPopup.left,
+            transform: "translateX(-50%)",
+          }}
+          className="z-50 flex items-center gap-1 bg-ink text-white text-xs font-medium px-2.5 py-1.5 rounded-lg shadow-lg hover:bg-ink/90"
+        >
+          <Tag size={11} /> Tag as field
+        </button>
+      )}
+      <div
+        onMouseUp={handleMouseUp}
+        className="bg-white border border-line rounded-xl shadow-card p-10 font-serif text-ink max-h-[70vh] overflow-y-auto mx-auto"
+        style={contentWidthPx ? { maxWidth: contentWidthPx + 80 } : undefined}
+      >
+        {paragraphs.map((p) => {
+          const inAddressBlock =
+            addressBlock && p.pIndex >= addressBlock.startP && p.pIndex <= addressBlock.endP;
+          const hasContent = p.runs.some((r) => r.type === "image" || r.text.trim());
+          if (!hasContent) return <div key={p.pIndex} className="h-3" />;
+          return (
+            <p
+              key={p.pIndex}
+              className={`${inAddressBlock ? "bg-amber-50/60 -mx-2 px-2 rounded" : ""}`}
+              style={paragraphStyle(p)}
+            >
+              {p.runs.map((run) => {
+                if (run.type === "image") {
+                  return run.dataUrl ? (
+                    <img
+                      key={run.rIndex}
+                      src={run.dataUrl}
+                      alt=""
+                      style={{
+                        width: run.widthPx || undefined,
+                        height: run.heightPx || undefined,
+                        display: "inline-block",
+                        verticalAlign: "middle",
+                      }}
+                    />
+                  ) : null;
+                }
+                if (!run.text.trim()) {
+                  return <span key={run.rIndex}>{run.text}</span>;
+                }
+                const runKey = `${p.pIndex}-${run.rIndex}`;
+                const runFields = fieldsByRunKey.get(runKey) || [];
+                const segments = buildSegments(run, runFields);
+                const isSimpleRun = segments.length === 1 && !segments[0].field;
+
+                return (
+                  <span
                     key={run.rIndex}
-                    src={run.dataUrl}
-                    alt=""
-                    style={{
-                      width: run.widthPx || undefined,
-                      height: run.heightPx || undefined,
-                      display: "inline-block",
-                      verticalAlign: "middle",
-                    }}
-                  />
-                ) : null;
-              }
-              if (!run.text.trim()) {
-                return <span key={run.rIndex}>{run.text}</span>;
-              }
-              const field = fieldByRun.get(`${p.pIndex}-${run.rIndex}`);
-              return (
-                <span
-                  key={run.rIndex}
-                  onClick={() => onRunClick(p.pIndex, run.rIndex, run.text)}
-                  style={runTextStyle(run)}
-                  className={[
-                    "cursor-pointer rounded px-0.5 transition-colors",
-                    run.bold ? "font-bold" : "",
-                    run.underline ? "underline" : "",
-                    run.italic ? "italic" : "",
-                    field
-                      ? "bg-accentSoft outline outline-1 outline-accent/40"
-                      : "hover:bg-line/60",
-                  ].join(" ")}
-                  title={field ? `Field: ${field.label} (click to remove)` : "Click to tag as a field"}
-                >
-                  {run.text}
-                </span>
-              );
-            })}
-          </p>
-        );
-      })}
+                    data-key={runKey}
+                    style={runTextStyle(run)}
+                    className={[
+                      run.bold ? "font-bold" : "",
+                      run.underline ? "underline" : "",
+                      run.italic ? "italic" : "",
+                    ].join(" ")}
+                  >
+                    {segments.map((seg, i) => (
+                      <span
+                        key={i}
+                        onClick={() => {
+                          if (seg.field) onRemoveField(seg.field.id);
+                          else if (isSimpleRun) onRunClick(p.pIndex, run.rIndex, run.text);
+                        }}
+                        className={[
+                          "rounded px-0.5 transition-colors",
+                          seg.field
+                            ? "cursor-pointer bg-accentSoft outline outline-1 outline-accent/40"
+                            : isSimpleRun
+                            ? "cursor-pointer hover:bg-line/60"
+                            : "",
+                        ].join(" ")}
+                        title={
+                          seg.field
+                            ? `Field: ${seg.field.label} (click to remove)`
+                            : isSimpleRun
+                            ? "Click to tag as a field, or select part of the text to tag just that"
+                            : "Select this text to tag just that part as a field"
+                        }
+                      >
+                        {seg.text}
+                      </span>
+                    ))}
+                  </span>
+                );
+              })}
+            </p>
+          );
+        })}
+      </div>
     </div>
   );
 }

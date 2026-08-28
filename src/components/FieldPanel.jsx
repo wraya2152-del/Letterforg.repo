@@ -12,7 +12,7 @@ export default function FieldPanel({
   rescanMessage,
   onClearData,
 }) {
-  const visible = fields.filter((f) => f.type !== "name-echo");
+  const visible = fields.filter((f) => !f.echoOf);
   const echoCountFor = (id) => fields.filter((f) => f.echoOf === id).length;
   return (
     <div className="bg-white border border-line rounded-xl shadow-card p-5 sticky top-6">

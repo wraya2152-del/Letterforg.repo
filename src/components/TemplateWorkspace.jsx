@@ -1,5 +1,5 @@
 import { useState, useCallback, useEffect } from "react";
-import { UploadCloud, ArrowLeft, Check, FileImage } from "lucide-react";
+import { UploadCloud, ArrowLeft, Check, FileImage, Lightbulb } from "lucide-react";
 import {
   parseDocx,
   detectFields,
@@ -143,7 +143,7 @@ export default function TemplateWorkspace({ onSaved, onCancel, letterheads = [],
   // information if a field gets left unfilled later.
   async function handleClearData() {
     if (!model) return;
-    const primary = fields.filter((f) => f.type !== "name-echo");
+    const primary = fields.filter((f) => !f.echoOf);
     if (primary.length === 0) {
       setRescanMessage(null);
       setError("No fields are tagged yet — tag fields first, then clear their real data.");
@@ -157,7 +157,7 @@ export default function TemplateWorkspace({ onSaved, onCancel, letterheads = [],
 
     setError(null);
     try {
-      const echoes = fields.filter((f) => f.type === "name-echo");
+      const echoes = fields.filter((f) => f.echoOf);
       const placeholderById = {};
       const edits = primary.map((f) => {
         const placeholder = placeholderFor(f);
@@ -187,7 +187,7 @@ export default function TemplateWorkspace({ onSaved, onCancel, letterheads = [],
         fields.map((f) => ({
           ...f,
           originalText:
-            f.type === "name-echo"
+            f.echoOf
               ? placeholderById[f.echoOf] || f.originalText
               : placeholderById[f.id] || f.originalText,
         }))
@@ -203,6 +203,32 @@ export default function TemplateWorkspace({ onSaved, onCancel, letterheads = [],
   }
   function removeField(id) {
     setFields(fields.filter((f) => f.id !== id));
+  }
+
+  // A selection confined to one run: if it covers the whole run's text,
+  // tag it the simple way; otherwise it's a substring within a longer
+  // sentence (an address, a date of birth, anything the detector missed)
+  // and gets tagged via the same findText mechanism used for grade/DOB.
+  function handleSelectionTag(pIndex, rIndex, selectedText) {
+    const trimmedSelected = selectedText.trim();
+    if (!trimmedSelected) return;
+    const run = model.paragraphs.find((p) => p.pIndex === pIndex)?.runs.find((r) => r.rIndex === rIndex);
+    const fullText = (run?.text || "").trim();
+    const isWholeRun = trimmedSelected === fullText;
+    setFields([
+      ...fields,
+      isWholeRun
+        ? { id: uid(), type: "custom", label: "Field", pIndex, rIndex, originalText: trimmedSelected }
+        : {
+            id: uid(),
+            type: "custom",
+            label: "Field",
+            pIndex,
+            rIndex,
+            originalText: trimmedSelected,
+            findText: trimmedSelected,
+          },
+    ]);
   }
 
   async function handleSave() {
@@ -263,6 +289,28 @@ export default function TemplateWorkspace({ onSaved, onCancel, letterheads = [],
           />
         </label>
         {error && <p className="text-sm text-red-600 mt-4">{error}</p>}
+
+        <div className="mt-6 bg-accentSoft/60 border border-accent/20 rounded-xl p-4">
+          <p className="text-xs font-medium text-ink mb-1.5 flex items-center gap-1.5">
+            <Lightbulb size={13} className="text-accent" /> Two ways to build a template
+          </p>
+          <ul className="text-xs text-muted space-y-1.5 leading-relaxed">
+            <li>
+              <span className="text-ink font-medium">From a real letter</span> — upload one
+              that's already filled in for a real student. Dates, names, amounts, and grades get
+              detected automatically; you can select any other text to tag it too.
+            </li>
+            <li>
+              <span className="text-ink font-medium">From a blank template you write</span> —
+              type placeholders like <code className="bg-white px-1 py-0.5 rounded text-[11px]">[Name]</code>,{" "}
+              <code className="bg-white px-1 py-0.5 rounded text-[11px]">[Date]</code>, or{" "}
+              <code className="bg-white px-1 py-0.5 rounded text-[11px]">[Grade]</code> directly
+              in the Word document wherever something needs to change. Every bracket becomes an
+              editable field automatically — the same placeholder repeated more than once links
+              together, so you only fill it in once.
+            </li>
+          </ul>
+        </div>
       </div>
     );
   }
@@ -319,6 +367,8 @@ export default function TemplateWorkspace({ onSaved, onCancel, letterheads = [],
           contentWidthPx={model.contentWidthPx}
           fields={fields}
           onRunClick={toggleRun}
+          onRemoveField={removeField}
+          onSelectionTag={handleSelectionTag}
           addressBlock={addressBlock}
         />
         <FieldPanel
