@@ -84,6 +84,12 @@ export async function deleteLetterheadRecord(id) {
 
 // ---------- localStorage: template metadata, address book, letterhead metadata ----------
 
+// Predefined letter types, shown as a picker so grouping stays consistent
+// across templates, but templates can also be filed into a freeform folder
+// name typed by hand (e.g. by class, by year, by counselor) — the two are
+// independent, a template can have either, both, or neither.
+export const LETTER_TYPES = ["Reference", "Embassy", "PATH/PEP", "Status", "Other"];
+
 const TEMPLATES_KEY = "letterforge:templates";
 const ADDRESSES_KEY = "letterforge:addresses";
 const LETTERHEADS_KEY = "letterforge:letterheads";

@@ -153,6 +153,7 @@ export default function App() {
               }}
               letterheads={letterheads}
               existingTemplate={editingTemplate}
+              existingFolders={[...new Set(templates.map((t) => t.folder).filter(Boolean))].sort()}
             />
           ) : (
             <>

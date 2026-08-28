@@ -303,9 +303,26 @@ const DATE_RE = new RegExp(
   `\\b(?:(${MONTHS})\\s+\\d{1,2}(?:st|nd|rd|th)?,?\\s+\\d{4}|\\d{1,2}(?:st|nd|rd|th)\\s+(?:of\\s+)?(?:${MONTHS})\\s+\\d{4})\\b`,
   "i"
 );
-const MONEY_RE = /\$\s?[\d,]+(?:\.\d{2})?/;
-const GRADE_RE = /\bGrade\s+(?:Six|Seven|Eight|Nine|Ten|Eleven|Twelve|Thirteen|\d{1,2})\b/i;
-const DOB_LIKE_RE = /\b\d{1,2}\/\d{1,2}\/\d{2,4}\b/;
+// Accepts a plain "$" as well as explicit currency codes/symbols common in
+// Jamaican school correspondence (J$, US$, JMD, USD), and a bare number
+// followed by the word "dollars" — school letters often write amounts either
+// way depending on who typed them.
+const MONEY_RE = /(?:\$|J\$|US\$|USD\s?|JMD\s?)\s?[\d,]+(?:\.\d{2})?|\b[\d,]+(?:\.\d{2})?\s?dollars\b/i;
+// "Grade" is the common term, but Jamaican secondary schools also use
+// "Form" (Form 1 - Form 6), and grade sometimes gets written reversed
+// ("7th Grade") rather than "Grade 7".
+const GRADE_RE =
+  /\b(?:Grade|Form)\s+(?:One|Two|Three|Four|Five|Six|Seven|Eight|Nine|Ten|Eleven|Twelve|Thirteen|\d{1,2})\b|\b\d{1,2}(?:st|nd|rd|th)\s+Grade\b/i;
+const DOB_LIKE_RE = /\b\d{1,2}[/-]\d{1,2}[/-]\d{2,4}\b/;
+const EMAIL_RE = /\b[\w.+-]+@[\w-]+\.[\w.-]+\b/;
+// North American Numbering Plan format, which Jamaica also uses
+// (876-xxx-xxxx) — covers dashes, dots, spaces, and optional parens/country code.
+const PHONE_RE = /\b(?:\+?1[\s.-]?)?\(?\d{3}\)?[\s.-]?\d{3}[\s.-]?\d{4}\b/;
+// An honorific followed by a capitalized name — catches recipient/parent
+// names mentioned in plain prose ("Dear Mr. Anderson", "...guardian, Mrs.
+// Grant, ...") that the bold/underline-only name detection below would
+// otherwise miss entirely.
+const TITLE_NAME_RE = /\b(?:Mr|Mrs|Ms|Miss|Dr|Rev)\.\s+[A-Z][a-zA-Z'-]+(?:\s+[A-Z][a-zA-Z'-]+){0,2}\b/;
 // A hand-written placeholder in a from-scratch template — "[Name]", "[Enter
 // grade]" — unambiguous, so unlike the patterns above it doesn't need a
 // length guard: any match becomes a field regardless of run length.
@@ -519,6 +536,21 @@ export function detectFields(paragraphs) {
       }
       if (GRADE_RE.test(text)) {
         pushMatches(GRADE_RE, "grade", "Grade", pIndex, run, text, trimmed);
+        return;
+      }
+      if (EMAIL_RE.test(text)) {
+        pushMatches(EMAIL_RE, "custom", "Email", pIndex, run, text, trimmed);
+        return;
+      }
+      if (PHONE_RE.test(text) && !isBoilerplate(text)) {
+        pushMatches(PHONE_RE, "custom", "Phone", pIndex, run, text, trimmed);
+        return;
+      }
+      // Honorific + name in plain prose, body of the letter only — the
+      // letterhead/signature block (before the salutation) often has its
+      // own "Mr./Mrs. Principal Name" line that isn't a per-letter field.
+      if ((dearIdx === -1 || pIndex > dearIdx) && TITLE_NAME_RE.test(text) && !isBoilerplate(text)) {
+        pushMatches(TITLE_NAME_RE, "name", "Name", pIndex, run, text, trimmed);
         return;
       }
       // Bold or underlined standalone text that isn't boilerplate is very

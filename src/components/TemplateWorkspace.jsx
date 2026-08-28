@@ -1,5 +1,5 @@
 import { useState, useCallback, useEffect } from "react";
-import { UploadCloud, ArrowLeft, Check, FileImage, Lightbulb } from "lucide-react";
+import { UploadCloud, ArrowLeft, Check, FileImage, Lightbulb, Eraser, Sparkles } from "lucide-react";
 import {
   parseDocx,
   detectFields,
@@ -9,22 +9,34 @@ import {
   resolveImages,
   placeholderFor,
 } from "../lib/docxEngine";
-import { saveDocxBlob, loadDocxBlob, loadLetterheadRecord, uid } from "../lib/storage";
+import { saveDocxBlob, loadDocxBlob, loadLetterheadRecord, uid, LETTER_TYPES } from "../lib/storage";
 import DocPreview from "./DocPreview";
 import FieldPanel from "./FieldPanel";
 
-export default function TemplateWorkspace({ onSaved, onCancel, letterheads = [], existingTemplate = null }) {
+export default function TemplateWorkspace({
+  onSaved,
+  onCancel,
+  letterheads = [],
+  existingTemplate = null,
+  existingFolders = [],
+}) {
   const [fileName, setFileName] = useState(existingTemplate?.fileName || null);
   const [arrayBuffer, setArrayBuffer] = useState(null);
   const [model, setModel] = useState(null); // { paragraphs }
   const [fields, setFields] = useState(existingTemplate?.fields || []);
   const [addressBlock, setAddressBlock] = useState(existingTemplate?.addressBlock || null);
   const [templateName, setTemplateName] = useState(existingTemplate?.name || "");
+  const [folder, setFolder] = useState(existingTemplate?.folder || "");
+  const [letterType, setLetterType] = useState(existingTemplate?.letterType || "");
   const [loading, setLoading] = useState(!!existingTemplate);
   const [error, setError] = useState(null);
   const [swappingLetterhead, setSwappingLetterhead] = useState(false);
   const [appliedLetterheadName, setAppliedLetterheadName] = useState(null);
   const [rescanMessage, setRescanMessage] = useState(null);
+  // Tracks whether the "clear real data" step has run yet this session, so
+  // the auto-blank banner (only relevant for a fresh upload of a real,
+  // filled-in letter) disappears once it's done its job.
+  const [dataCleared, setDataCleared] = useState(false);
 
   // Editing an existing template: load its saved bytes and reuse its saved
   // field/address-block tagging rather than re-detecting from scratch, so
@@ -193,6 +205,7 @@ export default function TemplateWorkspace({ onSaved, onCancel, letterheads = [],
         }))
       );
       setRescanMessage("Real data cleared — fields now show placeholders like \"[Name]\".");
+      setDataCleared(true);
     } catch (e) {
       setError(e.message || "Couldn't clear the template's data.");
     }
@@ -244,6 +257,8 @@ export default function TemplateWorkspace({ onSaved, onCancel, letterheads = [],
       fileName,
       fields,
       addressBlock,
+      folder: folder.trim(),
+      letterType: letterType || null,
       createdAt: existingTemplate?.createdAt || Date.now(),
     });
   }
@@ -336,7 +351,52 @@ export default function TemplateWorkspace({ onSaved, onCancel, letterheads = [],
           <Check size={15} /> {existingTemplate ? "Save changes" : "Save template"}
         </button>
       </div>
+
+      <div className="flex items-center gap-2 mb-4">
+        <input
+          list="folder-options"
+          value={folder}
+          onChange={(e) => setFolder(e.target.value)}
+          placeholder="Folder (optional) — e.g. Grade 11, 2026 Applications"
+          className="text-sm bg-white border border-line rounded-lg px-3 py-1.5 flex-1 focus:outline-none focus:border-accent"
+        />
+        <datalist id="folder-options">
+          {existingFolders.map((f) => (
+            <option key={f} value={f} />
+          ))}
+        </datalist>
+        <select
+          value={letterType}
+          onChange={(e) => setLetterType(e.target.value)}
+          className="text-sm bg-white border border-line rounded-lg px-3 py-1.5 focus:outline-none focus:border-accent"
+        >
+          <option value="">Letter type (optional)</option>
+          {LETTER_TYPES.map((t) => (
+            <option key={t} value={t}>
+              {t}
+            </option>
+          ))}
+        </select>
+      </div>
+
       {error && <p className="text-sm text-red-600 mb-3">{error}</p>}
+
+      {!existingTemplate && !dataCleared && fields.some((f) => !f.echoOf) && (
+        <div className="flex items-center gap-3 mb-4 bg-accentSoft/60 border border-accent/20 rounded-xl px-4 py-3">
+          <Sparkles size={16} className="text-accent shrink-0" />
+          <div className="flex-1 text-xs text-ink">
+            <span className="font-medium">This looks like a real, filled-in letter.</span>{" "}
+            Check the detected fields on the right — rename, remove, or add any it missed by
+            clicking text in the letter — then turn it into a reusable blank template.
+          </div>
+          <button
+            onClick={handleClearData}
+            className="flex items-center gap-1.5 bg-white border border-accent/40 text-accent text-xs font-medium px-3 py-1.5 rounded-lg hover:bg-accent hover:text-white transition-colors shrink-0"
+          >
+            <Eraser size={12} /> Blank this template now
+          </button>
+        </div>
+      )}
 
       {letterheads.length > 0 && (
         <div className="flex items-center gap-2 mb-4 bg-white border border-line rounded-lg px-3 py-2">
