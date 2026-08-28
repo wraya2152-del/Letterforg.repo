@@ -175,8 +175,22 @@ export default function DocPreview({
                         <span
                           key={i}
                           onClick={() => {
-                            if (seg.field) onRemoveField(seg.field.id);
-                            else if (isSimpleRun) onRunClick(p.pIndex, run.rIndex, run.text);
+                            if (seg.field) {
+                              onRemoveField(seg.field.id);
+                              return;
+                            }
+                            // A native click fires right after a real drag-
+                            // selection too — without this guard, selecting
+                            // "just this phrase" for the popup would also
+                            // simultaneously whole-run-tag the entire
+                            // sentence via this same click, masking the
+                            // precise selection with the whole run.
+                            const sel = window.getSelection();
+                            const hasActiveSelection =
+                              sel && !sel.isCollapsed && sel.toString().trim().length > 0;
+                            if (isSimpleRun && !hasActiveSelection) {
+                              onRunClick(p.pIndex, run.rIndex, run.text);
+                            }
                           }}
                           className={[
                             "rounded px-0.5 transition-colors",

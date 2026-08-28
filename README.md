@@ -113,6 +113,21 @@ this just makes the two methods consistent.
   instead of the tab characters being silently dropped and the label/amount running together with
   no gap. This is a visual approximation, not exact Word tab-stop math (that would need real text-
   width measurement), but it's a deliberate, readable gap instead of nothing.
+- **Amount/date/grade detection no longer swallows label text into the field's value.** Some
+  fee-breakdown lines align the label and the amount with plain spaces rather than tabs
+  (e.g. `Parents Contribution          $ 15,000.00` as one run) — a length-based guess previously
+  misjudged these as short enough to be the whole field, so the field's value came out as
+  `"Parents Contribution          $ 15,000.00"` instead of just the amount. Replaced that guess
+  with a more reliable check: only the exact matched text becomes the field, regardless of how
+  much other text surrounds it in that run.
+- **Selecting a phrase for select-to-tag no longer sometimes tags the whole sentence instead.**
+  A real mouse drag-selection fires a native click right after release, same as a plain click
+  does — and that click was separately (and unintentionally) triggering the "tag the whole run"
+  behavior on top of the selection, so the precise tag got masked by a whole-run one covering the
+  same spot. Fixed by ignoring that click when it's the tail end of an actual text selection.
+- **No limit on how many duplicate fields (bracket placeholders or otherwise) can exist** —
+  repeated labels just keep numbering (Name 1, Name 2, Name 3, ...) for as many as actually
+  appear in the letter; nothing caps the count.
 
 ## Backup, restore, and clearing real data
 

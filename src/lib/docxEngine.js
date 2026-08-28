@@ -406,14 +406,24 @@ export function detectFields(paragraphs) {
   // Birth is August 23, 2010...") gets tagged as a substring field instead
   // — only that word becomes editable, findText-based, same trick used for
   // repeated names — so the field doesn't swallow the whole sentence.
-  function pushMatches(regex, type, label, pIndex, run, text, trimmed, shortThreshold, labelFn) {
-    if (trimmed.length < shortThreshold) {
-      suggestions.push(mkField(counter++, type, labelFn ? labelFn(text) : label, run));
-      return;
-    }
+  //
+  // Whether a match is "the whole run" (simple, common case) or embedded in
+  // more text is decided by comparing the match itself against the run's
+  // full trimmed text — not an arbitrary length cutoff. A length threshold
+  // mis-classified lines that use plain spaces (not tabs) for alignment,
+  // e.g. "Parents Contribution          $ 15,000.00" as a single run under
+  // the cutoff, swallowing the label into the field's value along with the
+  // amount. Comparing the match itself catches that regardless of length.
+  function pushMatches(regex, type, label, pIndex, run, text, trimmed, labelFn) {
     const matches = [...text.matchAll(new RegExp(regex.source, "gi"))];
+    if (matches.length === 0) return;
+    const isWholeRun = matches.length === 1 && matches[0][0].trim() === trimmed;
     matches.forEach((m, i) => {
       const lbl = labelFn ? labelFn(text) : label;
+      if (isWholeRun) {
+        suggestions.push(mkField(counter++, type, lbl, run));
+        return;
+      }
       suggestions.push({
         id: `f${counter++}`,
         type,
@@ -494,21 +504,21 @@ export function detectFields(paragraphs) {
       if (!trimmed) return;
 
       if (DATE_RE.test(text)) {
-        pushMatches(DATE_RE, "date", "Date", pIndex, run, text, trimmed, 40, (t) =>
+        pushMatches(DATE_RE, "date", "Date", pIndex, run, text, trimmed, (t) =>
           /\bbirth|\bborn\b/i.test(t) ? "Date of Birth" : "Date"
         );
         return;
       }
       if (MONEY_RE.test(text)) {
-        pushMatches(MONEY_RE, "amount", "Amount", pIndex, run, text, trimmed, 60);
+        pushMatches(MONEY_RE, "amount", "Amount", pIndex, run, text, trimmed);
         return;
       }
       if (DOB_LIKE_RE.test(text)) {
-        pushMatches(DOB_LIKE_RE, "date", "Date of Birth", pIndex, run, text, trimmed, 30);
+        pushMatches(DOB_LIKE_RE, "date", "Date of Birth", pIndex, run, text, trimmed);
         return;
       }
       if (GRADE_RE.test(text)) {
-        pushMatches(GRADE_RE, "grade", "Grade", pIndex, run, text, trimmed, 40);
+        pushMatches(GRADE_RE, "grade", "Grade", pIndex, run, text, trimmed);
         return;
       }
       // Bold or underlined standalone text that isn't boilerplate is very
