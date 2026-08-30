@@ -28,13 +28,17 @@ export function runTextStyle(run) {
 }
 
 export function paragraphStyle(p) {
-  return {
+  const style = {
     textAlign: p.align || "left",
     marginTop: p.beforePx != null ? p.beforePx : undefined,
     // Fall back to a comfortable default gap rather than Tailwind's very
-    // tight mb-1 — most letters don't set explicit spacing on every
-    // paragraph, but still read as clearly separated blocks in Word.
+    // tight mb-1 — this only triggers if the document's own styles truly
+    // specify nothing anywhere (paragraph, its style chain, docDefaults).
     marginBottom: p.afterPx != null ? p.afterPx : 8,
     lineHeight: p.lineHeight != null ? p.lineHeight : 1.5,
   };
+  if (p.leftPx != null) style.marginLeft = p.leftPx;
+  if (p.rightPx != null) style.marginRight = p.rightPx;
+  if (p.firstLinePx != null) style.textIndent = p.firstLinePx;
+  return style;
 }

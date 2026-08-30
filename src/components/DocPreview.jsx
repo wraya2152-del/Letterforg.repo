@@ -125,14 +125,51 @@ export default function DocPreview({
           const inAddressBlock =
             addressBlock && p.pIndex >= addressBlock.startP && p.pIndex <= addressBlock.endP;
           const hasContent = p.runs.some((r) => r.type === "image" || r.type === "tab" || r.text.trim());
-          if (!hasContent) return <div key={p.pIndex} className="h-3" />;
+          if (!hasContent) {
+            // An intentionally blank line used purely for vertical spacing.
+            // Previously rendered as a flat 12px div regardless of the
+            // paragraph's real spacing/line-height, which is exactly the
+            // kind of gap that makes a letterhead (crest + blank line +
+            // address) look compressed compared to the actual document —
+            // rendering it as a real (empty) paragraph with its own
+            // resolved style lets it take up its true height.
+            return (
+              <p key={p.pIndex} style={paragraphStyle(p)}>
+                &nbsp;
+              </p>
+            );
+          }
+          // Floating (anchored) images — e.g. a crest positioned beside a
+          // school name with text wrap turned off — are pulled out of the
+          // normal inline run flow and layered on top of the paragraph at
+          // their real offset instead, so they render where Word actually
+          // puts them rather than jammed inline against adjacent text.
+          const anchoredImages = p.runs.filter((r) => r.type === "image" && r.anchored);
+          const inlineRuns = p.runs.filter((r) => !(r.type === "image" && r.anchored));
           return (
             <p
               key={p.pIndex}
-              className={`${inAddressBlock ? "bg-amber-50/60 -mx-2 px-2 rounded" : ""}`}
+              className={`relative ${inAddressBlock ? "bg-amber-50/60 -mx-2 px-2 rounded" : ""}`}
               style={paragraphStyle(p)}
             >
-              {p.runs.map((run) => {
+              {anchoredImages.map((run) =>
+                run.dataUrl ? (
+                  <img
+                    key={run.rIndex}
+                    src={run.dataUrl}
+                    alt=""
+                    style={{
+                      position: "absolute",
+                      left: run.offsetXPx,
+                      top: run.offsetYPx,
+                      width: run.widthPx || undefined,
+                      height: run.heightPx || undefined,
+                      pointerEvents: "none",
+                    }}
+                  />
+                ) : null
+              )}
+              {inlineRuns.map((run) => {
                 if (run.type === "tab") {
                   return <TabSpacer key={run.rIndex} count={run.tabCount} />;
                 }

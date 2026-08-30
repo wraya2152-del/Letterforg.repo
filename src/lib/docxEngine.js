@@ -3,6 +3,173 @@ import JSZip from "jszip";
 const W_NS = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
 const R_NS = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
 
+const TWIPS_PER_PX = 15; // 1440 twips/inch, 96px/inch
+
+function twipsAttr(el, name) {
+  const v = el && el.getAttribute(name);
+  return v != null && v !== "" ? parseInt(v, 10) : null;
+}
+
+/** Reads only what's explicitly set on this exact <w:pPr> — no inheritance. */
+function readPPrRaw(pPr) {
+  if (!pPr) return { spacing: null, ind: null, align: null, pStyleId: null };
+  const spacing = qDirect(pPr, "spacing")[0];
+  const ind = qDirect(pPr, "ind")[0];
+  const jc = qDirect(pPr, "jc")[0];
+  const pStyle = qDirect(pPr, "pStyle")[0];
+  return {
+    spacing: spacing
+      ? {
+          before: twipsAttr(spacing, "w:before"),
+          after: twipsAttr(spacing, "w:after"),
+          line: twipsAttr(spacing, "w:line"),
+          lineRule: spacing.getAttribute("w:lineRule"),
+        }
+      : null,
+    ind: ind
+      ? {
+          left: twipsAttr(ind, "w:left") ?? twipsAttr(ind, "w:start"),
+          right: twipsAttr(ind, "w:right") ?? twipsAttr(ind, "w:end"),
+          firstLine: twipsAttr(ind, "w:firstLine"),
+          hanging: twipsAttr(ind, "w:hanging"),
+        }
+      : null,
+    align: jc ? alignFromJc(jc.getAttribute("w:val")) : null,
+    pStyleId: pStyle ? pStyle.getAttribute("w:val") : null,
+  };
+}
+
+/** Reads only what's explicitly set on this exact <w:rPr> — no inheritance. */
+function readRPrRaw(rPr) {
+  if (!rPr) return {};
+  const szEl = qDirect(rPr, "sz")[0];
+  const colorEl = qDirect(rPr, "color")[0];
+  const fontsEl = qDirect(rPr, "rFonts")[0];
+  const rStyleEl = qDirect(rPr, "rStyle")[0];
+  const colorVal = colorEl && colorEl.getAttribute("w:val");
+  return {
+    sizePt: szEl ? parseInt(szEl.getAttribute("w:val"), 10) / 2 : null,
+    color: colorVal && colorVal.toLowerCase() !== "auto" ? `#${colorVal}` : null,
+    fontFamily: fontsEl ? fontsEl.getAttribute("w:ascii") || fontsEl.getAttribute("w:hAnsi") : null,
+    bold: qDirect(rPr, "b").length > 0 ? true : null,
+    underline: qDirect(rPr, "u").length > 0 ? true : null,
+    italic: qDirect(rPr, "i").length > 0 ? true : null,
+    rStyleId: rStyleEl ? rStyleEl.getAttribute("w:val") : null,
+  };
+}
+
+function mergeSpacing(base, override) {
+  if (!override) return base;
+  return {
+    before: override.before ?? base?.before ?? null,
+    after: override.after ?? base?.after ?? null,
+    line: override.line ?? base?.line ?? null,
+    lineRule: override.lineRule ?? base?.lineRule ?? null,
+  };
+}
+function mergeInd(base, override) {
+  if (!override) return base;
+  return {
+    left: override.left ?? base?.left ?? null,
+    right: override.right ?? base?.right ?? null,
+    firstLine: override.firstLine ?? base?.firstLine ?? null,
+    hanging: override.hanging ?? base?.hanging ?? null,
+  };
+}
+function mergeRPr(base, override) {
+  if (!override) return base || {};
+  return {
+    sizePt: override.sizePt ?? base?.sizePt ?? null,
+    color: override.color ?? base?.color ?? null,
+    fontFamily: override.fontFamily ?? base?.fontFamily ?? null,
+    bold: override.bold ?? base?.bold ?? null,
+    underline: override.underline ?? base?.underline ?? null,
+    italic: override.italic ?? base?.italic ?? null,
+  };
+}
+
+/**
+ * Parses word/styles.xml into a lookup table: docDefaults (docDefaults ->
+ * rPrDefault/pPrDefault, the bottom of Word's inheritance chain) plus each
+ * named style (paragraph or character) with its own basedOn/pPr/rPr, left
+ * unresolved — resolution happens per-paragraph in effective*ForStyle,
+ * since which style applies depends on what each paragraph references.
+ */
+function parseStylesXml(stylesXmlText) {
+  const empty = { docDefaults: { pPr: {}, rPr: {} }, styles: new Map(), defaultParagraphStyleId: null };
+  if (!stylesXmlText) return empty;
+  const parser = new DOMParser();
+  const doc = parser.parseFromString(stylesXmlText, "application/xml");
+  if (doc.getElementsByTagName("parsererror").length) return empty;
+
+  let docDefaultPPr = { spacing: null, ind: null, align: null };
+  let docDefaultRPr = {};
+  const docDefaultsEl = qAll(doc, "docDefaults")[0];
+  if (docDefaultsEl) {
+    const rPrDefault = qDirect(docDefaultsEl, "rPrDefault")[0];
+    const pPrDefault = qDirect(docDefaultsEl, "pPrDefault")[0];
+    if (rPrDefault) docDefaultRPr = readRPrRaw(qDirect(rPrDefault, "rPr")[0]);
+    if (pPrDefault) docDefaultPPr = readPPrRaw(qDirect(pPrDefault, "pPr")[0]);
+  }
+
+  const styles = new Map();
+  let defaultParagraphStyleId = null;
+  qAll(doc, "style").forEach((styleEl) => {
+    const styleId = styleEl.getAttribute("w:styleId");
+    if (!styleId) return;
+    const type = styleEl.getAttribute("w:type");
+    const isDefault = styleEl.getAttribute("w:default") === "1";
+    const basedOnEl = qDirect(styleEl, "basedOn")[0];
+    styles.set(styleId, {
+      type,
+      basedOn: basedOnEl ? basedOnEl.getAttribute("w:val") : null,
+      pPr: readPPrRaw(qDirect(styleEl, "pPr")[0]),
+      rPr: readRPrRaw(qDirect(styleEl, "rPr")[0]),
+    });
+    if (type === "paragraph" && isDefault) defaultParagraphStyleId = styleId;
+  });
+  if (!defaultParagraphStyleId && styles.has("Normal")) defaultParagraphStyleId = "Normal";
+
+  return { docDefaults: { pPr: docDefaultPPr, rPr: docDefaultRPr }, styles, defaultParagraphStyleId };
+}
+
+function resolveStyleChain(styleId, styleTable, seen = new Set()) {
+  if (!styleId || seen.has(styleId) || !styleTable.styles.has(styleId)) return [];
+  seen.add(styleId);
+  const style = styleTable.styles.get(styleId);
+  const ancestors = style.basedOn ? resolveStyleChain(style.basedOn, styleTable, seen) : [];
+  return [...ancestors, style];
+}
+
+/** A paragraph's effective spacing/indent, from docDefaults up through its style's basedOn chain — before any direct overrides on the paragraph itself are applied. */
+function effectivePPrForStyle(styleId, styleTable) {
+  const chain = resolveStyleChain(styleId, styleTable);
+  let spacing = styleTable.docDefaults.pPr.spacing || null;
+  let ind = styleTable.docDefaults.pPr.ind || null;
+  let align = styleTable.docDefaults.pPr.align || null;
+  for (const s of chain) {
+    spacing = mergeSpacing(spacing, s.pPr.spacing);
+    ind = mergeInd(ind, s.pPr.ind);
+    align = s.pPr.align ?? align;
+  }
+  return { spacing, ind, align };
+}
+
+/** A style's effective run properties (font/size/color/bold/etc), from docDefaults up through its basedOn chain. Used both for a paragraph style (run defaults for text in that paragraph) and a character style (rStyle on a specific run). */
+function effectiveRPrForStyle(styleId, styleTable) {
+  const chain = resolveStyleChain(styleId, styleTable);
+  let rPr = styleTable.docDefaults.rPr || {};
+  for (const s of chain) rPr = mergeRPr(rPr, s.rPr);
+  return rPr;
+}
+
+async function getStyleTable(zip) {
+  const file = zip.file("word/styles.xml");
+  if (!file) return parseStylesXml(null);
+  const text = await file.async("string");
+  return parseStylesXml(text);
+}
+
 // ---------- low-level helpers ----------
 
 function qAll(el, tag) {
@@ -90,68 +257,80 @@ function alignFromJc(val) {
   return "left";
 }
 
-const TWIPS_PER_PX = 15; // 1440 twips/inch, 96px/inch
-
-/** Reads a paragraph's real spacing-before/after and line-height so the preview doesn't guess. */
-function spacingFromPPr(pPr) {
-  const spacing = pPr && qDirect(pPr, "spacing")[0];
-  if (!spacing) return { beforePx: null, afterPx: null, lineHeight: null };
-
-  const beforeAttr = spacing.getAttribute("w:before");
-  const afterAttr = spacing.getAttribute("w:after");
-  const beforePx = beforeAttr ? Math.round(parseInt(beforeAttr, 10) / TWIPS_PER_PX) : null;
-  const afterPx = afterAttr ? Math.round(parseInt(afterAttr, 10) / TWIPS_PER_PX) : null;
-
-  let lineHeight = null;
-  const lineAttr = spacing.getAttribute("w:line");
-  const lineRule = spacing.getAttribute("w:lineRule");
-  if (lineAttr) {
-    const lineVal = parseInt(lineAttr, 10);
-    if (lineRule === "exact" || lineRule === "atLeast") {
-      lineHeight = `${Math.round(lineVal / TWIPS_PER_PX)}px`;
-    } else {
-      // "auto" (the common case): value is in 240ths of a single line.
-      lineHeight = lineVal / 240;
-    }
-  }
-  return { beforePx, afterPx, lineHeight };
-}
-
 /**
  * Rebuilds the paragraphs array (pIndex/runs/node refs) by walking the
  * current state of an xmlDoc. Used both by parseDocx (first parse) and
  * after mutating the DOM directly (e.g. applyLetterhead), so callers
  * always have fresh, correct pIndex/rIndex references afterward.
  *
- * Captures enough styling (alignment, font size/color/family, embedded
- * images) for an accurate visual preview, not just plain text.
+ * Captures enough styling (alignment, indentation, font size/color/family,
+ * embedded images) for an accurate visual preview, not just plain text.
+ * Most Word documents don't set every property directly on every paragraph
+ * or run — they rely on the document's named styles (usually "Normal") or
+ * docDefaults for font/spacing, so `styleTable` (from parseStylesXml) is
+ * consulted as a fallback chain: direct pPr/rPr > referenced style's chain
+ * > docDefaults. Without this, anything relying on style-level defaults
+ * (very common — e.g. body text with no explicit <w:sz>) renders at a
+ * generic guessed size/font instead of the document's real one.
  */
-function deriveParagraphs(xmlDoc) {
+function deriveParagraphs(xmlDoc, styleTable) {
+  const table = styleTable || {
+    docDefaults: { pPr: {}, rPr: {} },
+    styles: new Map(),
+    defaultParagraphStyleId: null,
+  };
   const body = xmlDoc.getElementsByTagNameNS(W_NS, "body")[0];
   const pNodes = qAll(body, "p");
 
   return pNodes.map((pNode, pIndex) => {
     const pPr = qDirect(pNode, "pPr")[0];
-    const jc = pPr && qDirect(pPr, "jc")[0];
-    const align = alignFromJc(jc && jc.getAttribute("w:val"));
-    const { beforePx, afterPx, lineHeight } = spacingFromPPr(pPr);
+    const raw = readPPrRaw(pPr);
+    const pStyleId = raw.pStyleId || table.defaultParagraphStyleId;
+    const styleDefaults = effectivePPrForStyle(pStyleId, table);
+    const finalSpacing = mergeSpacing(styleDefaults.spacing, raw.spacing);
+    const finalInd = mergeInd(styleDefaults.ind, raw.ind);
+    const align = raw.align || styleDefaults.align || "left";
+
+    const beforePx = finalSpacing?.before != null ? Math.round(finalSpacing.before / TWIPS_PER_PX) : null;
+    const afterPx = finalSpacing?.after != null ? Math.round(finalSpacing.after / TWIPS_PER_PX) : null;
+    let lineHeight = null;
+    if (finalSpacing?.line != null) {
+      if (finalSpacing.lineRule === "exact" || finalSpacing.lineRule === "atLeast") {
+        lineHeight = `${Math.round(finalSpacing.line / TWIPS_PER_PX)}px`;
+      } else {
+        // "auto" (the common case): value is in 240ths of a single line.
+        lineHeight = finalSpacing.line / 240;
+      }
+    }
+    const leftPx = finalInd?.left != null ? Math.round(finalInd.left / TWIPS_PER_PX) : null;
+    const rightPx = finalInd?.right != null ? Math.round(finalInd.right / TWIPS_PER_PX) : null;
+    let firstLinePx = null;
+    if (finalInd?.firstLine != null) firstLinePx = Math.round(finalInd.firstLine / TWIPS_PER_PX);
+    else if (finalInd?.hanging != null) firstLinePx = -Math.round(finalInd.hanging / TWIPS_PER_PX);
+
+    // Runs with no explicit <w:rPr> (or a partial one) inherit font/size/
+    // color/bold from the paragraph's own style chain — computed once per
+    // paragraph rather than per run since it only depends on pStyleId.
+    const pRunDefaults = effectiveRPrForStyle(pStyleId, table);
 
     const runNodes = runsInParagraph(pNode);
     const runs = runNodes
       .map((rNode, rIndex) => {
         const rPr = qDirect(rNode, "rPr")[0];
-        const bold = !!(rPr && qDirect(rPr, "b").length);
-        const underline = !!(rPr && qDirect(rPr, "u").length);
-        const italic = !!(rPr && qDirect(rPr, "i").length);
-        const szEl = rPr && qDirect(rPr, "sz")[0];
-        const sizePt = szEl ? parseInt(szEl.getAttribute("w:val"), 10) / 2 : null;
-        const colorEl = rPr && qDirect(rPr, "color")[0];
-        const colorVal = colorEl && colorEl.getAttribute("w:val");
-        const color = colorVal && colorVal.toLowerCase() !== "auto" ? `#${colorVal}` : null;
-        const fontsEl = rPr && qDirect(rPr, "rFonts")[0];
-        const fontFamily =
-          (fontsEl && (fontsEl.getAttribute("w:ascii") || fontsEl.getAttribute("w:hAnsi"))) ||
-          null;
+        const rawR = readRPrRaw(rPr);
+        // A run can also reference its own character style (rStyle) —
+        // rare in these letters, but resolved the same way: direct run
+        // properties win, then the character style's chain, then the
+        // paragraph style's chain, then docDefaults.
+        const rStyleDefaults = rawR.rStyleId ? effectiveRPrForStyle(rawR.rStyleId, table) : null;
+        const finalR = mergeRPr(mergeRPr(pRunDefaults, rStyleDefaults), rawR);
+
+        const bold = !!finalR.bold;
+        const underline = !!finalR.underline;
+        const italic = !!finalR.italic;
+        const sizePt = finalR.sizePt;
+        const color = finalR.color;
+        const fontFamily = finalR.fontFamily;
 
         const tNode = qAll(rNode, "t")[0];
         const blip = Array.from(rNode.getElementsByTagNameNS("*", "blip")).find(
@@ -179,6 +358,42 @@ function deriveParagraphs(xmlDoc) {
           const extentEl = Array.from(rNode.getElementsByTagNameNS("*", "extent"))[0];
           const cx = extentEl ? parseInt(extentEl.getAttribute("cx"), 10) : 0;
           const cy = extentEl ? parseInt(extentEl.getAttribute("cy"), 10) : 0;
+
+          // A picture is either <wp:inline> (flows with the text, sized by
+          // its own space in the run) or <wp:anchor> (floats at a fixed
+          // offset, often overlapping the text with wrap turned off — the
+          // common way a crest sits beside a school name). Treating both
+          // as plain inline images collapses the floating case into the
+          // text flow with no offset, which is what made anchored crests
+          // render jammed up against adjacent text.
+          const drawing = Array.from(rNode.getElementsByTagNameNS("*", "drawing"))[0];
+          const anchorEl =
+            drawing &&
+            Array.from(drawing.childNodes).find((n) => n.nodeType === 1 && n.localName === "anchor");
+
+          let anchored = false;
+          let offsetXPx = 0;
+          let offsetYPx = 0;
+          let wrapNone = false;
+          if (anchorEl) {
+            anchored = true;
+            const posH = Array.from(anchorEl.childNodes).find(
+              (n) => n.nodeType === 1 && n.localName === "positionH"
+            );
+            const posV = Array.from(anchorEl.childNodes).find(
+              (n) => n.nodeType === 1 && n.localName === "positionV"
+            );
+            const offH =
+              posH && Array.from(posH.childNodes).find((n) => n.nodeType === 1 && n.localName === "posOffset");
+            const offV =
+              posV && Array.from(posV.childNodes).find((n) => n.nodeType === 1 && n.localName === "posOffset");
+            offsetXPx = offH ? Math.round(parseInt(offH.textContent, 10) / 9525) : 0;
+            offsetYPx = offV ? Math.round(parseInt(offV.textContent, 10) / 9525) : 0;
+            wrapNone = Array.from(anchorEl.childNodes).some(
+              (n) => n.nodeType === 1 && n.localName === "wrapNone"
+            );
+          }
+
           return {
             pIndex,
             rIndex,
@@ -188,6 +403,10 @@ function deriveParagraphs(xmlDoc) {
             widthPx: cx ? Math.round(cx / 9525) : null,
             heightPx: cy ? Math.round(cy / 9525) : null,
             dataUrl: null,
+            anchored,
+            offsetXPx,
+            offsetYPx,
+            wrapNone,
             node: rNode,
           };
         }
@@ -200,7 +419,19 @@ function deriveParagraphs(xmlDoc) {
         return null; // break-only runs etc.
       })
       .filter(Boolean);
-    return { pIndex, runs, isEmpty: runs.length === 0, node: pNode, align, beforePx, afterPx, lineHeight };
+    return {
+      pIndex,
+      runs,
+      isEmpty: runs.length === 0,
+      node: pNode,
+      align,
+      beforePx,
+      afterPx,
+      lineHeight,
+      leftPx,
+      rightPx,
+      firstLinePx,
+    };
   });
 }
 
@@ -242,10 +473,11 @@ export async function parseDocx(arrayBuffer) {
 
   mergeRunsInPlace(xmlDoc);
 
-  const paragraphs = deriveParagraphs(xmlDoc);
+  const styleTable = await getStyleTable(zip);
+  const paragraphs = deriveParagraphs(xmlDoc, styleTable);
   const contentWidthPx = getContentWidthPx(xmlDoc);
 
-  return { zip, xmlDoc, paragraphs, contentWidthPx };
+  return { zip, xmlDoc, paragraphs, contentWidthPx, styleTable };
 }
 
 function uint8ToBase64(bytes) {
@@ -941,6 +1173,7 @@ export async function applyLetterhead({ zip, xmlDoc, paragraphs }, letterhead) {
     body.insertBefore(imported, firstRemaining);
   }
 
-  const newParagraphs = deriveParagraphs(xmlDoc);
-  return { zip, xmlDoc, paragraphs: newParagraphs, contentWidthPx: getContentWidthPx(xmlDoc) };
+  const styleTable = await getStyleTable(zip);
+  const newParagraphs = deriveParagraphs(xmlDoc, styleTable);
+  return { zip, xmlDoc, paragraphs: newParagraphs, contentWidthPx: getContentWidthPx(xmlDoc), styleTable };
 }
